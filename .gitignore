@@ -27,6 +27,9 @@ Ultralytics/
 *.pth
 *.onnx
 *.cache
+# 最终交付权重（仅 weights/ 目录入库）
+!weights/
+!weights/*.pt
 
 # ===== 归档 / 别人作业 / 参考资料 =====
 _archive/
