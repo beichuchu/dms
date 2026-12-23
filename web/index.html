@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>驾驶员分心行为 · 本地实时检测</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171b21; --line:#252b33; --txt:#e6e9ee; --dim:#8b95a3;
+    --accent:#5b8cff; --ok:#2ecc71; --warn:#f1c40f; --bad:#e74c3c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:14px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:14px;padding:12px 18px;
+         border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.5px}
+  header .tag{font-size:12px;color:var(--dim)}
+  .grow{flex:1}
+  .btn{background:#222934;border:1px solid var(--line);color:var(--txt);
+       padding:7px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+  .btn:hover{border-color:#3a4656}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary.stop{background:#2b3240;border-color:#3a4656;color:var(--txt)}
+  .btn[disabled]{opacity:.4;cursor:not-allowed}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:16px}
+  .stage{position:relative;background:#000;border:1px solid var(--line);
+         border-radius:12px;overflow:hidden;min-height:380px}
+  #video,#still{width:100%;display:block}
+  #overlay{position:absolute;left:0;top:0;pointer-events:none}
+  .hint{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;
+        align-items:center;justify-content:center;color:var(--dim);text-align:center;padding:24px}
+  .hint b{color:var(--txt);font-size:15px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .panel + .panel{margin-top:12px}
+  .panel h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:.5px}
+  .row{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .row label{font-size:12.5px;color:var(--dim);min-width:64px}
+  select,input[type=range]{flex:1;background:#0f141a;color:var(--txt);
+        border:1px solid var(--line);border-radius:7px;padding:6px}
+  input[type=range]{padding:0}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{background:#0f141a;border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+  .kpi .k{font-size:11.5px;color:var(--dim)}
+  .kpi .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .v small{font-size:11px;color:var(--dim);font-weight:400}
+  #clsList{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+  #clsList .item{display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#555;flex:none}
+  #clsList .n{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+  #msg{margin-top:10px;font-size:12.5px;color:var(--warn);min-height:18px;white-space:pre-wrap}
+  footer{padding:6px 18px 18px;color:var(--dim);font-size:12px}
+  #drop.drag{outline:2px dashed var(--accent);outline-offset:-6px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>驾驶员分心行为 · 本地实时检测</h1>
+  <span class="tag" id="devTag">未启动</span>
+  <span class="grow"></span>
+  <button class="btn primary" id="btnCam">启动摄像头</button>
+  <button class="btn" id="btnSnap" disabled>截图</button>
+  <button class="btn" id="btnCap" disabled>采集 10 帧</button>
+</header>
+
+<main>
+  <div class="stage" id="drop">
+    <video id="video" autoplay playsinline muted style="display:none"></video>
+    <img id="still" style="display:none" alt="">
+    <canvas id="overlay"></canvas>
+    <div class="hint" id="hint">
+      <b>摄像头未开启</b>
+      <div>点右上角「启动摄像头」。<br>也可以把一张图片直接拖到这个区域做静态检测。</div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="panel">
+      <h2>实时指标</h2>
+      <div class="stats">
+        <div class="kpi"><div class="k">显示帧率</div><div class="v" id="kFps">—<small> fps</small></div></div>
+        <div class="kpi"><div class="k">推理耗时</div><div class="v" id="kMs">—<small> ms</small></div></div>
+        <div class="kpi"><div class="k">往返延迟</div><div class="v" id="kRtt">—<small> ms</small></div></div>
+        <div class="kpi"><div class="k">检出目标</div><div class="v" id="kCnt">0</div></div>
+      </div>
+      <div id="msg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>参数</h2>
+      <div class="row"><label>权重</label>
+        <select id="selW">
+          <option value="baseline">基线 CIoU（mAP50 0.872）</option>
+          <option value="wiou">WIoU v3（mAP50 0.857）</option>
+      <option value="inc" selected>增量微调（域内，0.860）</option>
+        </select>
+      </div>
+      <div class="row"><label>置信度</label>
+        <input type="range" id="rngConf" min="5" max="90" value="40">
+        <span id="lblConf" style="width:34px;text-align:right;color:var(--dim)">0.40</span>
+      </div>
+      <div class="row"><label>类别阈值</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--dim);font-size:12px">
+          <input type="checkbox" id="chkStrict" checked> 按每类标定阈值过滤（推荐）
+        </label>
+      </div>
+      <div class="row"><label>大框过滤</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--dim);font-size:12px">
+          <input type="checkbox" id="chkFilt" checked> 丢弃覆盖画面 &gt;55% 的退化大框
+        </label>
+      </div>
+      <div class="row"><label>跨类去重</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--dim);font-size:12px">
+          <input type="checkbox" id="chkDedup" checked> 同一物体只留一个标签（手机/喝水互斥）
+        </label>
+      </div>
+      <div id="thrTip" style="font-size:11.5px;color:var(--dim);line-height:1.6;margin:-4px 0 8px 0"></div>
+      <div class="row"><label>发送尺寸</label>
+        <select id="selRes">
+          <option value="480">480p（最快）</option>
+          <option value="640" selected>640p（推荐）</option>
+          <option value="800">800p（更准）</option>
+        </select>
+      </div>
+      <div class="row"><label>摄像头</label><select id="selDev"></select></div>
+    </div>
+
+    <div class="panel">
+      <h2>当前类别分布</h2>
+      <div id="clsList"></div>
+    </div>
+  </aside>
+</main>
+
+<footer>帧只在本机环回传递，不上传外网；后端推理在本机 GPU。</footer>
+
+<script>
+const SEND_QUALITY = 0.72;
+const CLASS_COLOR = {0:"#e74c3c",1:"#3498db",2:"#f39c12",3:"#9b59b6",4:"#2ecc71",5:"#1abc9c"};
+
+const video  = document.getElementById("video");
+const still  = document.getElementById("still");
+const overlay= document.getElementById("overlay");
+const octx   = overlay.getContext("2d");
+const hint   = document.getElementById("hint");
+const msg    = document.getElementById("msg");
+const btnCam = document.getElementById("btnCam");
+const btnSnap= document.getElementById("btnSnap");
+const selW   = document.getElementById("selW");
+const selRes = document.getElementById("selRes");
+const selDev = document.getElementById("selDev");
+const rngConf= document.getElementById("rngConf");
+const lblConf= document.getElementById("lblConf");
+const kFps   = document.getElementById("kFps");
+const kMs    = document.getElementById("kMs");
+const kRtt   = document.getElementById("kRtt");
+const kCnt   = document.getElementById("kCnt");
+const clsList= document.getElementById("clsList");
+const devTag = document.getElementById("devTag");
+const chkStrict = document.getElementById("chkStrict");
+const chkFilt = document.getElementById("chkFilt");
+const chkDedup = document.getElementById("chkDedup");
+const thrTip = document.getElementById("thrTip");
+const btnCap = document.getElementById("btnCap");
+
+const grab = document.createElement("canvas");
+const gctx = grab.getContext("2d");
+
+let stream = null, running = false, busy = false;
+let lastT = 0, fps = 0, smoothFps = 0;
+let lastBoxes = [], lastData = null;
+let mode = "idle";           // idle | live | still
+
+function setMsg(t, color){ msg.textContent = t || ""; msg.style.color = color || "var(--warn)"; }
+function conf(){ return parseInt(rngConf.value,10)/100; }
+function sendW(){ return parseInt(selRes.value,10); }
+
+rngConf.oninput = () => { lblConf.textContent = conf().toFixed(2); };
+
+/* ---------- 摄像头 ---------- */
+async function listDevices(){
+  try{
+    const ds = await navigator.mediaDevices.enumerateDevices();
+    const cams = ds.filter(d => d.kind === "videoinput");
+    selDev.innerHTML = "";
+    cams.forEach((d,i) => {
+      const o = document.createElement("option");
+      o.value = d.deviceId;
+      o.textContent = d.label || ("摄像头 " + (i+1));
+      selDev.appendChild(o);
+    });
+  }catch(e){}
+}
+
+async function startCam(deviceId){
+  stopCam();
+  setMsg("");
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: deviceId ? {deviceId:{exact:deviceId}, width:{ideal:1280}, height:{ideal:720}}
+                      : {width:{ideal:1280}, height:{ideal:720}},
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    await listDevices();
+    const track = stream.getVideoTracks()[0];
+    const st = track.getSettings();
+    devTag.textContent = (track.label || "摄像头") + " · " + (st.width||"?") + "×" + (st.height||"?");
+    hint.style.display = "none";
+    video.style.display = "block"; still.style.display = "none";
+    mode = "live"; running = true; busy = false;
+    btnCam.textContent = "停止"; btnCam.classList.add("stop"); btnSnap.disabled = false; btnCap.disabled = false;
+    requestAnimationFrame(loop);
+    const capTag = new URLSearchParams(location.search).get("cap");
+    if (capTag){ setTimeout(() => { if (running) captureFrames(capTag, 15); }, 2000); }
+  }catch(e){
+    const map = {
+      NotAllowedError: "摄像头权限被拒绝：浏览器地址栏左侧的锁形图标 → 允许摄像头，然后刷新。",
+      NotFoundError: "没找到摄像头设备。",
+      NotReadableError: "摄像头被占用（腾讯会议/Zoom/相机 App 可能在用），关掉它们再试。",
+      OverconstrainedError: "当前摄像头不支持 1280×720，已尝试回退；可换一个设备。"
+    };
+    setMsg(map[e.name] || ("打开摄像头失败：" + e.name + " " + e.message), "var(--bad)");
+  }
+}
+
+function stopCam(){
+  running = false; mode = "idle";
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  btnCam.textContent = "启动摄像头"; btnCam.classList.remove("stop");
+  btnSnap.disabled = true;
+  btnCap.disabled = true;
+  devTag.textContent = "已停止";
+  octx.clearRect(0,0,overlay.width,overlay.height);
+  setStats({}, 0);
+}
+
+/* ---------- 采集 + 推理循环 ---------- */
+function loop(ts){
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (busy || video.readyState < 2) return;
+  if (ts - lastT < 1000/10) return;          // 最多 10 fps 送帧
+  lastT = ts;
+
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const sw = sendW(), sh = Math.round(vh * sw / vw);
+  grab.width = sw; grab.height = sh;
+  gctx.drawImage(video, 0, 0, sw, sh);
+
+  busy = true;
+  const t0 = performance.now();
+  grab.toBlob(async (blob) => {
+    if (!blob){ busy = false; return; }
+    try{
+      const q = `?w=${selW.value}&conf=${conf().toFixed(2)}&iou=0.7&strict=${chkStrict.checked ? 1 : 0}&filt=${chkFilt.checked ? 1 : 0}&dedup=${chkDedup.checked ? 1 : 0}`;
+      const r = await fetch("api/detect" + q, {method:"POST", body:blob,
+                            headers:{"Content-Type":"application/octet-stream"}});
+      const data = await r.json();
+      const rtt = performance.now() - t0;
+      if (!r.ok || data.error){ setMsg(data.error || ("HTTP " + r.status), "var(--bad)"); }
+      else{
+        drawBoxes(data, overlay, "live");
+        setStats(data, rtt);
+      }
+    }catch(e){
+      setMsg("请求失败：" + e.message, "var(--bad)");
+    }finally{
+      busy = false;
+    }
+  }, "image/jpeg", SEND_QUALITY);
+}
+
+/* ---------- 画框 ---------- */
+function drawBoxes(data, canvas, kind){
+  const src  = kind === "live" ? video : still;
+  const cssW = src.clientWidth  || src.videoWidth  || 640;
+  const cssH = src.clientHeight || src.videoHeight || 360;
+  const dpr  = window.devicePixelRatio || 1;
+
+  canvas.width  = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.width  = cssW + "px";
+  canvas.style.height = cssH + "px";
+  canvas.style.position = "absolute";
+  canvas.style.left = src.offsetLeft + "px";
+  canvas.style.top  = src.offsetTop  + "px";
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,cssW,cssH);
+  const sx = cssW / (data.w || 1), sy = cssH / (data.h || 1);
+
+  ctx.lineJoin = "round";
+  ctx.font = "600 13px 'Microsoft YaHei',sans-serif";
+  ctx.textBaseline = "top";
+  for (const b of data.boxes){
+    const x = b.x1*sx, y = b.y1*sy, w = (b.x2-b.x1)*sx, h = (b.y2-b.y1)*sy;
+    const c = CLASS_COLOR[b.cls % 6] || "#fff";
+    ctx.lineWidth = 2.2; ctx.strokeStyle = c;
+    ctx.strokeRect(x, y, w, h);
+    const label = b.cn + " " + b.p.toFixed(2);
+    const tw = ctx.measureText(label).width + 10;
+    const ty = y > 20 ? y - 20 : y + 2;
+    ctx.fillStyle = c; ctx.fillRect(x - 1, ty, tw, 19);
+    ctx.fillStyle = "#fff"; ctx.fillText(label, x + 4, ty + 3);
+  }
+}
+
+/* ---------- 指标面板 ---------- */
+function setStats(data, rtt){
+  const now = performance.now();
+  if (smoothFps) { } // noop
+  if (data && data.ms !== undefined){
+    kMs.innerHTML = data.ms.toFixed(1) + "<small> ms</small>";
+    kRtt.innerHTML = rtt.toFixed(0) + "<small> ms</small>";
+    kCnt.textContent = data.boxes.length;
+    lastBoxes = data.boxes; lastData = data;
+
+    const cnt = {};
+    for (const b of data.boxes) cnt[b.cn] = (cnt[b.cn]||0)+1;
+    const keys = Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+    clsList.innerHTML = keys.length ? keys.map(k => {
+      const c = (data.boxes.find(b=>b.cn===k).cls);
+      return `<div class="item"><span class="dot" style="background:${CLASS_COLOR[c%6]}"></span>${k}<span class="n">${cnt[k]}</span></div>`;
+    }).join("") : '<div style="color:var(--dim)">当前帧无目标</div>';
+  }
+}
+
+// 帧率：按成功回调次数统计
+let fpsMark = performance.now(), fpsCount = 0;
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - fpsMark) / 1000;
+  fps = fpsCount / dt;
+  fpsMark = now; fpsCount = 0;
+  kFps.innerHTML = (running ? fps.toFixed(1) : "—") + "<small> fps</small>";
+}, 1000);
+const _origStats = setStats;
+setStats = function(data, rtt){ if (data && data.ms !== undefined) fpsCount++; _origStats(data, rtt); };
+
+/* ---------- 采集样本（供后续域适配微调） ---------- */
+async function captureFrames(tag, n){
+  if (!running || mode !== "live") return;
+  const oldBusy = busy;
+  setMsg("采集中…保持当前姿势不动（约 3 秒）", "var(--dim)");
+  busy = true;                                  // 采集期间暂停推理，避免抢帧
+  const blobs = [];
+  for (let i = 0; i < n; i++){
+    const w = 640, h = Math.round(640 * video.videoHeight / video.videoWidth);
+    grab.width = w; grab.height = h;
+    gctx.drawImage(video, 0, 0, w, h);
+    const b = await new Promise(r => grab.toBlob(r, "image/jpeg", 0.9));
+    if (b) blobs.push(b);
+    await new Promise(r => setTimeout(r, 250));
+  }
+  let ok = 0;
+  for (const b of blobs){
+    try{
+      const r = await fetch("api/capture?tag=" + encodeURIComponent(tag), {method:"POST", body:b});
+      if (r.ok) ok++;
+    }catch(e){}
+  }
+  busy = oldBusy;
+  if (!blobs.length) setMsg("采集失败：拿不到画面帧（摄像头没就绪？）", "var(--bad)");
+  else setMsg(`已采集 ${ok}/${blobs.length} 帧 → 数据集/webcam/${tag}`, "var(--ok)");
+}
+btnCap.onclick = () => captureFrames("neg", 10);
+
+/* ---------- 截图 ---------- */
+btnSnap.onclick = () => {
+  const src = mode === "live" ? video : still;
+  const w = src.videoWidth || src.naturalWidth || src.clientWidth;
+  const h = src.videoHeight || src.naturalHeight || src.clientHeight;
+  if (!w || !h) return;
+  const out = document.createElement("canvas");
+  out.width = w; out.height = h;
+  const c = out.getContext("2d");
+  c.drawImage(src, 0, 0, w, h);
+  c.drawImage(overlay, 0, 0, w, h);
+  const a = document.createElement("a");
+  a.download = "dms_demo_" + new Date().toISOString().replace(/[:.]/g,"-") + ".png";
+  a.href = out.toDataURL("image/png");
+  a.click();
+};
+
+/* ---------- 静态图片 ---------- */
+async function detectStill(file){
+  stopCam();
+  const url = URL.createObjectURL(file);
+  still.onload = async () => {
+    hint.style.display = "none";
+    video.style.display = "none"; still.style.display = "block";
+    mode = "still";
+    const sw = Math.min(800, still.naturalWidth);
+    grab.width = sw; grab.height = Math.round(still.naturalHeight * sw / still.naturalWidth);
+    gctx.drawImage(still, 0, 0, grab.width, grab.height);
+    const blob = await new Promise(res => grab.toBlob(res, "image/jpeg", 0.85));
+    const q = `?w=${selW.value}&conf=${conf().toFixed(2)}&iou=0.7`;
+    const t0 = performance.now();
+    const r = await fetch("api/detect" + q, {method:"POST", body:blob,
+                          headers:{"Content-Type":"application/octet-stream"}});
+    const data = await r.json();
+    if (data.error){ setMsg(data.error, "var(--bad)"); return; }
+    drawBoxes(data, overlay, "still");
+    setStats(data, performance.now() - t0);
+    btnSnap.disabled = false;
+    btnCap.disabled = false;
+  };
+  still.src = url;
+}
+
+const drop = document.getElementById("drop");
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault(); drop.classList.add("drag");
+}));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault(); drop.classList.remove("drag");
+}));
+drop.addEventListener("drop", e => {
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && f.type.startsWith("image/")) detectStill(f);
+});
+
+/* ---------- 启动 ---------- */
+btnCam.onclick = () => {
+  if (running) stopCam();
+  else startCam(selDev.value || undefined);
+};
+selDev.onchange = () => { if (running) startCam(selDev.value); };
+
+// 启动时拉一次每类标定阈值，显示在参数面板
+fetch("api/thresholds").then(r => r.json()).then(d => {
+  const thr = d.thr || {};
+  const items = Object.entries(thr).map(([en, v]) =>
+    `<b style="color:#c8d2e0">${en}</b> ${v.toFixed(2)}`);
+  if (items.length) thrTip.innerHTML = "每类标定阈值：" + items.join(" · ");
+}).catch(() => {});
+window.addEventListener("beforeunload", () => { if (stream) stream.getTracks().forEach(t=>t.stop()); });
+window.addEventListener("resize", () => {
+  if (lastData && (mode === "live" || mode === "still")) drawBoxes(lastData, overlay, mode);
+});
+video.addEventListener("loadedmetadata", () => {
+  if (lastData && mode === "live") drawBoxes(lastData, overlay, "live");
+});
+
+fetch("api/weights").then(r=>r.json()).then(d=>{
+  devTag.textContent = "后端就绪 · " + (d.device === "0" || d.device === 0 ? "GPU" : d.device.toUpperCase());
+  for (const [k,v] of Object.entries(d.weights)){
+    if (!v.ok){
+      const opt = document.querySelector(`#selW option[value="${k}"]`);
+      if (opt){ opt.textContent += "（权重缺失）"; opt.disabled = true; }
+    }
+  }
+  if (!d.weights.baseline.ok && d.weights.wiou.ok) selW.value = "wiou";
+}).catch(()=>{ setMsg("后端未连接：请确认 web_demo.py 已启动", "var(--bad)"); });
+</script>
+</body>
+</html>
+
