@@ -1,0 +1,13 @@
+# 训练 / 推理 / 演示（建议 Python 3.11）
+ultralytics>=8.4
+torch>=2.7
+torchvision>=0.22
+opencv-python>=5.1
+numpy>=2.4
+pandas>=3.0
+pillow>=12.0
+matplotlib>=3.11
+
+# 报告与 PPT 生成（make_report_docx.py / build_deck.py，未装在 .venv_yolo）
+python-docx>=1.1
+python-pptx>=1.0
