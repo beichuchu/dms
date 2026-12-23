@@ -1,5 +1,5 @@
 import {session,measure,demo,camera,loadFace,overlay,stats,types,flaggedMetrics} from './engine.js'
-import {intent} from './intent.js'
+import {answerTrip,eventLevel,relativeTime} from './report-assistant.js'
 import {driverUI} from './drivers.js'
 import {weekly} from './weekly.js'
 import {createBehaviorTracker,createYoloClient,drawYolo,yoloEvidence} from './yolo.js'
@@ -48,15 +48,16 @@ id('art').hidden=true
 id('stage').insertAdjacentHTML('afterbegin','<div id="cameraWaiting">摄像头待启动 · 请确认驾驶员后启动监控</div>')
 const names={live:'实时监控',analysis:'风险分析',drivers:'驾驶员管理',reports:'驾驶报告',agent:'AI 安全助手'}
 $('nav').innerHTML=Object.entries(names).map(([key,name],i)=>'<a class="nav-item" title="'+name+'" href="#'+key+'"><span class="nav-icon">'+['◉','⌁','♙','▤','✧'][i]+'</span>'+name+'</a>').join('')
-let driver=null,archive=[],generation=0
+let driver=null,archive=[]
 let reportDriverId='',reportDate='',reportTripId=null
+let agentDriverId=null,agentTripId=null,agentFocus=null,inspectedTrip=null,agentModelReady=false
 const previewData=structuredClone(s)
 function activate(p){
  const changed=driver?.id!==p?.id
- driver=p;generation++
+ driver=p
  historyList=p?archive.filter(t=>t.driverId===p.id):[]
  if(changed){
-  chat=[];review=selected=null;filter=0
+  resetAgent(null,null);review=selected=null;filter=0
   if(page==='drivers'){reportDriverId=p?String(p.id):'';reportDate='';reportTripId=null}
   for(const key of ['agent','reports','analysis','content'])html(key,'')
   s=historyList[0]||structuredClone(previewData)
@@ -104,9 +105,7 @@ function route(){
  }
  if(page==='analysis')analysis(s)
  if(page==='reports')reports()
- if(page==='agent'&&driver)assistant()
- if(driver&&page==='agent'&&s.preview)html('agent','<section class="panel stack driverEmpty"><h2>'+esc(driver.name)+' · 暂无驾驶记录</h2><p>完成首次监控后，助手就可以查询本人的风险事件和报告。</p>'+btn('启动监控','startPersonal','primary')+'</section>')
- if(!driver&&page==='agent')html(page,'<section class="panel stack driverEmpty"><h2>请选择驾驶员</h2><p>确认身份后查看专属行程和报告。</p>'+btn('选择驾驶员','pick','primary')+'</section>')
+ if(page==='agent')assistant()
  render()
 }
 window.onhashchange=route
@@ -201,6 +200,7 @@ async function snapshot(mode){
 }
 function inspect(t,i){
  const e=t.events[i]
+ inspectedTrip=t
  modal(e.name,evidence(t,e)+'<p>'+t.source+' · '+date(e.at)+'　持续 '+e.len/10+' 秒</p><p>'+esc(e.reason)+'</p><div class="metrics">'+metric(details(e.metrics))+'</div>'+(e.ack?'<p>已确认 · '+date(e.ack)+'</p>':e.alert&&t===s?btn('确认已关注','ack'+i,'primary'):'')+btn('定位到时间轴','locate'+i))
 }
 function persist(t){
@@ -249,7 +249,7 @@ function report(t){
  const a=stats(t)
  const name=t.driverName||reportProfile(t)?.name||'驾驶员'
  const exportOptions='<select id="reportFormat" aria-label="报告导出格式"><option value="print">打印 / PDF</option><option value="html">网页报告 HTML</option><option value="json">原始记录 JSON</option></select>'
- html('report','<div class="between"><h2>'+esc(name)+' · '+esc(t.source)+' · '+date(t.id)+'</h2><div class="row">'+btn('事件回放','historyReplay')+exportOptions+btn('导出报告','export','primary')+'</div></div><div class="metrics">'+metric({'有效监测':duration(t.assessed??t.valid),'预警次数':a.alerts,'风险时长占比':a.ratio,'总采样时长':duration(t.n)})+'</div><div id="historyPlot">'+chart(t)+'</div><h3>分类次数</h3><div class="metrics">'+metric({...Object.fromEntries(types.map(k=>[k,0])),...a.counts})+'</div><h3>驾驶建议</h3><p class="answer">'+a.advice+'</p><small>风险占比按有效样本中的非正常等级统计。演示和本机估算仅供功能验证。</small>')
+ html('report','<div class="between"><h2>'+esc(name)+' · '+esc(t.source)+' · '+date(t.id)+'</h2><div class="row">'+btn('事件回放','historyReplay')+btn('让助手分析','analyzeReport')+exportOptions+btn('导出报告','export','primary')+'</div></div><div class="metrics">'+metric({'有效监测':duration(t.assessed??t.valid),'预警次数':a.alerts,'风险时长占比':a.ratio,'总采样时长':duration(t.n)})+'</div><div id="historyPlot">'+chart(t)+'</div><h3>分类次数</h3><div class="metrics">'+metric({...Object.fromEntries(types.map(k=>[k,0])),...a.counts})+'</div><h3>驾驶建议</h3><p class="answer">'+a.advice+'</p><small>风险占比按有效样本中的非正常等级统计。演示和本机估算仅供功能验证。</small>')
  id('report').insertAdjacentHTML('beforeend','<h3>风险画面记录</h3><div class="evidenceList">'+t.events.map((e,i)=>e.alert?'<button data-action="event'+i+'">'+evidence(t,e)+'</button>':'').join('')+'</div>')
  id('historyPlot').insertAdjacentHTML('beforebegin','<section class="weekly" aria-label="个人周趋势"></section>')
  weekly($('#report .weekly'),driverReports(t.driverId),t.driverId,t,duration)
@@ -298,51 +298,93 @@ function download(t,format){
  link.href=url;link.download=reportFilename(t)+(json?'.json':'.html');link.click()
  setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-const tools={
- current:()=>s,
- history:source=>historyList.filter(t=>t.source===source),
- report:summary,events:(t,q)=>t.events.filter(e=>!q||e.name.includes(q)),
- compare:(a,b)=>[a,b].map(t=>date(t.id)+' · '+stats(t).alerts+' 次预警 · 风险占比 '+stats(t).ratio).join('\n')
+function resetAgent(driverId,tripId){
+ agentDriverId=driverId;agentTripId=tripId;agentFocus=null;chat=[]
+}
+function agentTrips(){
+ const key=agentDriverId??driver?.id
+ const archiveForDriver=key==null?[]:driverReports(key)
+ const active=!s.preview&&!s.end&&key!=null&&String(s.driverId)===String(key)?[s]:[]
+ return [...active,...archiveForDriver]
 }
 function assistant(){
- html('agent','<section class="panel stack"><div class="between"><h2>✧　驾驶安全助手 · '+esc(driver.name)+'</h2><span class="chip">本地数据问答 · 只读</span></div><select id="context" aria-label="分析行程"><option value="">当前监控 · '+s.source+'</option>'+historyList.map(t=>'<option value="'+t.id+'">'+date(t.id)+' · '+t.source+'</option>').join('')+'</select><div class="row">'+['分析最近一次预警','这次有几次哈欠？','和上次对比','生成驾驶报告'].map(q=>btn(q,'ask'+q)).join('')+'</div><div id="chat" class="chat stack"></div><form><input required maxlength="500" aria-label="提问" placeholder="询问监测指标、事件原因或历史变化…"><button class="primary">发送 ↑</button></form><small>本地按问题关键词查询记录，支持选定行程。不会上传摄像头画面。</small></section>')
- id('context').insertAdjacentHTML('afterend','<label><input type="checkbox" id="modelPlan"> 使用后端 AI 解析问题（需配置 /api/dms/agent/plan，仅发送问题文本和工具名）</label>')
- $('#agent form').onsubmit=e=>{e.preventDefault();ask($('#agent form input').value);$('#agent form input').value=''}
+ const trips=agentTrips()
+ const t=trips.find(item=>item.id===agentTripId)||trips[0]
+ if(!t){
+  html('agent','<section class="panel stack driverEmpty"><h2>暂无可分析的驾驶记录</h2><p>完成一次监控后，可以在驾驶报告中打开助手。</p><div class="row"><a href="#reports">查看驾驶报告</a>'+btn('选择驾驶员','pick','primary')+'</div></section>')
+  return
+ }
+ if(agentTripId!==t.id){agentTripId=t.id;agentFocus=null;chat=[]}
+ const name=t.driverName||reportProfile(t)?.name||driver?.name||'驾驶员'
+ html('agent','<section class="panel stack"><div class="between"><h2>驾驶安全助手 · '+esc(name)+'</h2><span class="chip" id="agentMode">本地报告分析</span></div><div class="row"><label>分析行程 <select id="context">'+trips.map(item=>'<option value="'+item.id+'">'+esc(item.source)+' · '+date(item.id)+(item.end?'':'（监控中）')+'</option>').join('')+'</select></label>'+(agentDriverId!=null&&driver?btn('切回当前驾驶员','agentCurrent'):'')+'</div><div class="row">'+['这趟最值得回看哪次？','手机相关事件有几次？','和上次对比','总结本次行程'].map(q=>btn(q,'ask'+q)).join('')+'</div><div id="chat" class="chat stack" aria-live="polite"></div><form><input required maxlength="500" aria-label="提问" placeholder="询问事件、指标或历史变化"><button class="primary">发送</button></form></section>')
+ const picker=id('context')
+ picker.value=String(t.id)
+ picker.onchange=()=>{agentTripId=Number(picker.value);agentFocus=null;chat=[];showChat()}
+ $('#agent form').onsubmit=e=>{e.preventDefault();const input=$('#agent form input');ask(input.value);input.value=''}
+ const badge=id('agentMode')
+ fetch('/api/dms/assistant/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(status=>{
+  if(!badge.isConnected)return
+  agentModelReady=status?.ready===true
+  badge.textContent=agentModelReady?'本地报告分析 · Qwen 可用':'本地报告分析'
+ }).catch(()=>{if(badge.isConnected)agentModelReady=false})
  showChat()
 }
 function showChat(){
- html('chat',chat.map(([q,a])=>'<div class="answer question">'+esc(q)+'</div><div class="answer">'+esc(a)+'</div>').join(''));id('chat').scrollTop=id('chat').scrollHeight
+ const panel=id('chat')
+ if(!panel)return
+ html('chat',chat.map(({question,text,evidence,label},i)=>'<div class="answer question">'+esc(question)+'</div><div class="answer"><small>'+esc(label)+'</small>\n'+esc(text)+
+  (evidence.length?'<div class="row">'+evidence.map(({trip,index},j)=>{
+   const event=trip.events[index]
+   return btn('查看 '+relativeTime(trip,event)+' '+esc(event.name)+' · '+eventLevel(event),'agentEvidence'+i+'-'+j,'text-button')
+  }).join('')+'</div>':'')+'</div>').join(''))
+ panel.scrollTop=panel.scrollHeight
 }
-async function ask(q){
- const scope=generation
- let t=historyList.find(t=>t.id===+id('context').value)||tools.current()
- const when=q.match(/(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})/)
- if(when||/昨天|今天/.test(q)){
-  const d=new Date()
-  if(when)d.setFullYear(+(when[1]||d.getFullYear()),+when[2]-1,+when[3])
-  else if(q.includes('昨天'))d.setDate(d.getDate()-1)
-  t=[t,...historyList].find(r=>!r.preview&&new Date(r.id).toDateString()===d.toDateString())
-  if(!t){chat.push([q,'该日期未找到监测记录。']);return showChat()}
+const modelQuestions={
+ highest:'这趟最值得回看哪次？',recent:'最近一次预警是什么？',longest:'持续最长的告警是哪次？',
+ compare:'和上次对比',summary:'总结本次行程',metrics:'最后一帧的指标',duration:'本次有效监测多久'
+}
+async function ask(raw){
+ const question=raw.trim()
+ if(!question||!id('chat'))return
+ const trips=agentTrips()
+ let trip=trips.find(t=>t.id===agentTripId)
+ if(!trip)return
+ const when=question.match(/(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})/)
+ if(when||/昨天|今天/.test(question)){
+  const day=new Date()
+  if(when)day.setFullYear(+(when[1]||day.getFullYear()),+when[2]-1,+when[3])
+  else if(question.includes('昨天'))day.setDate(day.getDate()-1)
+  trip=trips.find(t=>new Date(t.id).toDateString()===day.toDateString())
+  if(!trip){
+   chat.push({question,text:'所查日期没有驾驶记录。',evidence:[],label:'驾驶报告'})
+   return showChat()
+  }
  }
- let plan
- if(t.preview){chat.push([q,'当前驾驶员暂无行程，请先完成一次监控。']);return showChat()}
- try{plan=await intent(q,id('modelPlan').checked)}catch{if(scope!==generation)return;chat.push([q,'AI 解析接口不可用，请取消勾选后使用本地查询。']);return showChat()}
- if(scope!==generation||!id('chat'))return
- const past=tools.history(t.source).filter(x=>x.id<t.id),a=stats(t)
- const kind=[...types,'手机出现'].find(k=>q.includes(k))||(/闭眼/.test(q)?'持续闭眼':/视线/.test(q)?'视线离开':/手机/.test(q)?'手机使用':/电话/.test(q)?'手持电话':'')
- let answer
- if(/关闭|启动|确认|取消|停止|控制/.test(q))answer='助手仅能读取记录，不能控制监控和告警。'
- else if(plan==='compare'||/对比|比较|相比|比上/.test(q))answer=!t.preview&&past.length?tools.compare(t,past[0]):'没有可比较的同来源历史行程。演示预览不参与对比。'
- else if(plan==='history'||/上次|历史/.test(q))answer=past.length?tools.report(past[0]):'没有更早的同来源报告。'
- else if(plan==='report'||/报告|总结|概况|建议/.test(q))answer=tools.report(t)
- else if(!(t.assessed??t.valid))answer='没有有效观测，暂时无法分析。'
- else if(kind||plan==='events'||/预警|告警|事件|原因|风险|危险/.test(q)){
-  const events=tools.events(t,kind).filter(e=>kind||/事件/.test(q)||e.alert)
-   answer=(kind||'符合条件的记录')+'共 '+events.length+' 次，风险时长占比（全程）'+a.ratio+'。\n'+events.slice(/最近|最后/.test(q)?-1:-5).reverse().map(e=>clock(e.at)+' '+e.name+' '+(e.len/10).toFixed(1)+' 秒 · '+e.reason+'，EAR '+fixed(e.metrics.ear)+'，MAR '+fixed(e.metrics.mar)+'，俯仰 '+fixed(e.metrics.pitch,1)).join('\n')
-  }else if(plan==='metrics'||/疲劳|分心|指标|视线|EAR|MAR|PERCLOS|评分|状态/i.test(q))answer=t.last.valid||t.last.yoloObserved?Object.entries(details(t.last)).map(([k,v])=>k+' '+v).join('，'):'最后一帧没有有效观测。'
- else if(plan==='duration'||/多久|时长|时间/.test(q))answer='有效监测 '+duration(t.valid)
- else answer='无法从记录确定。可以询问风险次数、预警原因、评分、上次对比或生成报告。'
- chat.push([q,t.source+(t.preview?'（演示预览）':'')+' · '+date(t.id)+'\n'+answer]);showChat()
+ const previous=trips.find(t=>t.id<trip.id&&t.end&&t.source===trip.source)
+ const answer=answerTrip(trip,question,{previous,focus:agentFocus})
+ if(answer.evidence.length===1)agentFocus=answer.evidence[0]
+ const entry={question,...answer,label:trip.source+' · '+date(trip.id)}
+ chat.push(entry)
+ showChat()
+ if(!answer.needsIntent||!agentModelReady)return
+ entry.text='正在用本地 Qwen 理解问题…';showChat()
+ try{
+  const response=await fetch('/api/dms/assistant/intent',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question}),
+   signal:AbortSignal.timeout(7000)
+  })
+  if(!response.ok)throw Error()
+  const {intent}=await response.json()
+  if(!chat.includes(entry))return
+  if(Object.hasOwn(modelQuestions,intent)){
+   Object.assign(entry,answerTrip(trip,modelQuestions[intent],{previous}))
+   entry.label+=' · Qwen 辅助理解'
+   if(entry.evidence.length===1&&chat.at(-1)===entry)agentFocus=entry.evidence[0]
+  }else entry.text=answer.text
+ }catch{
+  entry.text=answer.text
+ }
+ if(chat.includes(entry))showChat()
 }
 document.onclick=e=>{
  const b=e.target.closest('[data-action]');if(!b)return
@@ -355,11 +397,19 @@ document.onclick=e=>{
  if(k.startsWith('point')){if(player)id('replay').click();id('seek').value=review.events[i].index;reading();inspect(review,i)}
  if(k.startsWith('ack'))acknowledge(i)
  if(k.startsWith('ask'))ask(k.slice(3))
+ if(k==='analyzeReport'&&selected){resetAgent(selected.driverId,selected.id);location.hash='agent'}
+ if(k==='agentCurrent'){resetAgent(null,null);assistant()}
+ if(k.startsWith('agentEvidence')){
+  const [,message,event]=/^agentEvidence(\d+)-(\d+)$/.exec(k)||[]
+  const ref=chat[message]?.evidence[event]
+  if(ref){agentFocus=ref;inspect(ref.trip,ref.index)}
+ }
  if(k.startsWith('report'))report(driverReports(reportDriverId).find(t=>t.id===i))
  if(k==='reset'){id('day').value='';id('day').onchange()}
  if(k==='export')download(selected,id('reportFormat').value)
  if(k.startsWith('locate')||k==='historyReplay'){
-  const t=page==='reports'?selected:page==='analysis'?review:s
+  const t=k.startsWith('locate')?inspectedTrip:selected
+  if(!t)return
   $('dialog').close();window.history.pushState(null,'','#analysis');route();analysis(t)
   if(Number.isFinite(i)){id('seek').value=t.events[i].index;reading()}
   scrollTo(0,0)
@@ -406,7 +456,7 @@ function stop(){
 }
 async function begin(preview=false){
  if(!driver||run||source.disabled)return
- generation++;chat=[]
+ if(agentDriverId===null)resetAgent(null,null)
  if(soundOn){try{await soundReady()}catch{notice('提示音不可用。')}}
  notice('');const mode=source.selectedIndex,token=++serial
  source.disabled=id('start').disabled=true;html('start','正在连接…')

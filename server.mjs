@@ -7,6 +7,7 @@ const ROOT = process.cwd();
 const REAL_ROOT = realpathSync(ROOT);
 const PORT = Number(process.env.PORT);
 const YOLO_PORT = Number(process.env.DMS_PORT ?? 8000);
+const ASSISTANT_PORT = Number(process.env.DMS_ASSISTANT_PORT ?? 18082);
 if (!Number.isInteger(PORT) || PORT <= 0) {
   console.error('PORT must be set to the port to listen on');
   process.exit(2);
@@ -209,6 +210,45 @@ async function handleYoloApi(req, res) {
   }
 }
 
+async function handleAssistantApi(req, res, path) {
+  const status = path === '/api/dms/assistant/status';
+  if (req.method !== (status ? 'GET' : 'POST')) {
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  }
+  const unavailable = () => sendJson(res, status ? 200 : 503, { ready: false });
+  if (!Number.isInteger(ASSISTANT_PORT) || ASSISTANT_PORT < 1 || ASSISTANT_PORT > 65535 || ASSISTANT_PORT === PORT) {
+    return unavailable();
+  }
+  let body;
+  if (!status) {
+    let bytes = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      bytes += chunk.length;
+      if (bytes > 4096) return sendJson(res, 413, { error: 'Question too large' });
+      chunks.push(chunk);
+    }
+    try {
+      const question = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.question;
+      if (typeof question !== 'string' || !question.trim() || question.length > 500) throw Error();
+      body = JSON.stringify({ question: question.trim() });
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid question' });
+    }
+  }
+  try {
+    const response = await fetch('http://127.0.0.1:' + ASSISTANT_PORT + (status ? '/status' : '/intent'), {
+      method: req.method,
+      headers: { 'content-type': 'application/json' },
+      body, signal: AbortSignal.timeout(status ? 700 : 6000),
+    });
+    if (!response.ok) return unavailable();
+    return sendJson(res, 200, await response.json());
+  } catch {
+    return unavailable();
+  }
+}
+
 function withReloadClient(html) {
   const end = html.toLowerCase().lastIndexOf('</body>');
   return end < 0 ? html + RELOAD_CLIENT : html.slice(0, end) + RELOAD_CLIENT + html.slice(end);
@@ -230,6 +270,14 @@ const server = createServer((req, res) => {
   if ((req.url ?? '').split('?')[0] === '/api/dms/yolo/detect') {
     handleYoloApi(req, res).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Could not process YOLO frame' });
+      else res.destroy();
+    });
+    return;
+  }
+  const pathname = (req.url ?? '').split('?')[0];
+  if (pathname === '/api/dms/assistant/status' || pathname === '/api/dms/assistant/intent') {
+    handleAssistantApi(req, res, pathname).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'Could not handle assistant request' });
       else res.destroy();
     });
     return;

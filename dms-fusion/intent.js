@@ -12,14 +12,7 @@ function grams(q){
  return new Set(Array.from(s,(_,i)=>s.slice(i,i+2)).filter(g=>g.length===2))
 }
 const corpus=Object.entries(examples).flatMap(([label,qs])=>qs.map(q=>[label,grams(q)]))
-export async function intent(q,model){
- if(model){
-  const res=await fetch('/api/dms/agent/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,tools:Object.keys(examples)}),signal:AbortSignal.timeout(8000)})
-  if(!res.ok)throw Error()
-  const {tool}=await res.json()
-  if(!Object.hasOwn(examples,tool))throw Error()
-  return tool
- }
+export function intent(q){
  const features=grams(q)
  let top=.25,label=''
  for(const [name,words] of corpus){
