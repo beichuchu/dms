@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { createOpenAIAssistant } from './openai-assistant.mjs';
 
 const ROOT = process.cwd();
 const REAL_ROOT = realpathSync(ROOT);
@@ -112,6 +113,8 @@ function sendJson(res, statusCode, payload) {
   });
   res.end(JSON.stringify(payload));
 }
+
+const handleOpenAI = createOpenAIAssistant({ root: ROOT, sendJson });
 
 async function handleReviewApi(req, res) {
   const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
@@ -275,6 +278,13 @@ const server = createServer((req, res) => {
     return;
   }
   const pathname = (req.url ?? '').split('?')[0];
+  if (pathname === '/api/dms/assistant/openai/status' || pathname === '/api/dms/assistant/openai/answer') {
+    handleOpenAI(req, res, pathname).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'could_not_process_request' });
+      else res.destroy();
+    });
+    return;
+  }
   if (pathname === '/api/dms/assistant/status' || pathname === '/api/dms/assistant/intent') {
     handleAssistantApi(req, res, pathname).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Could not handle assistant request' });
