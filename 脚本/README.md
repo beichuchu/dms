@@ -7,7 +7,6 @@
 |---|---|
 | `merge_dataset.py` | 两套原始数据 → 5 类 YOLO 数据（原始 9 类集已删，留档不可直接运行） |
 | `_scan_datasets.py` / `_scan_merge.py` | 合并前扫描/统计（辅助） |
-| `audit_phone.py` | phone 类来源与几何统计 |
 | `prepare_incremental.py` | 生成增量数据（70 张训练×3 + 10 张留出） |
 | `capture_webcam.py` | 采集摄像头帧（备用） |
 
@@ -33,16 +32,6 @@
 |---|---|
 | `web_demo.py` | 实时演示后端，端口 8000 |
 | `label_server.py` | 标注后端，端口 8010 |
-
-## 出图与文档
-| 脚本 | 作用 |
-|---|---|
-| `make_results.py` | 训练曲线 + 每类 AP |
-| `make_curves6.py` | 六联收敛曲线 |
-| `make_montage.py` | 预测样例拼图 |
-| `make_yolo_arch.py` | YOLOv8s 结构图（含改进落点） |
-| `make_report_docx.py` | 实验报告 docx |
-| `build_deck.py` | 汇报 pptx |
 
 ## 诊断（一次性实验）
 `diagnose_roi.py`、`diagnose_scale.py` —— ROI 与尺度诊断。
