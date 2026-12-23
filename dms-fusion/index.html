@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>驾驶安全中心｜融合版</title>
+<link rel="stylesheet" href="/dms-next.css"><link rel="stylesheet" href="ui.css">
+<body><div class="shell"><aside class="sidebar">
+<a class="brand" href="#live"><span class="brand-mark">F</span><span><b>Fleetwise</b><small>驾驶安全中心</small></span></a>
+<div class="fleet-switch"><span class="fleet-icon">◉</span><span><small>监控来源</small><strong id="originName">演示回放</strong></span></div>
+<div class="nav-label">工作空间</div><nav></nav>
+<div class="sidebar-bottom"><div class="support-avatar">林</div><span><b>林管理员</b><small>安全运营</small></span></div></aside>
+<main class="main"><header class="topbar"><div class="crumb">安全中心　 /　 <b id="crumb"></b></div><div class="row"><span id="state"></span><button id="detailTrigger" popovertarget="detailDrawer">检测详情<span id="detailCount"></span></button><button id="alarmSound" aria-pressed="false">预警声音：关闭</button><button id="identity">选择驾驶员</button><button id="docs">接口文档</button></div></header>
+<div class="page-content"><div class="page-heading"><div><p class="eyebrow" id="stamp"></p><h1 id="heading"></h1><p class="subtitle" id="description"></p></div><div class="row"><select id="source" aria-label="监控来源"><option>演示回放</option><option>本机摄像头</option><option>DMS 服务</option></select><button id="start" class="primary">▶　启动监控</button></div></div>
+<p role="alert" class="notice" id="notice"></p>
+<div id="live"><div class="summary-row" id="scores"></div>
+<div class="workbench"><section class="panel"><div class="between"><h2>驾驶员画面</h2><div class="row"><label><input type="checkbox" id="marks" checked> 人脸关键点与检测框</label><button id="full" class="text-button">全屏 ⛶</button></div></div>
+<div class="video-stage" id="stage"><div id="art"></div><video muted playsinline autoplay hidden></video><canvas hidden></canvas><div class="video-overlay"><span id="track"></span><span id="clock"></span></div><div id="frameAlert" role="status" aria-live="polite" hidden></div><div class="overlay" id="pose"></div></div>
+<div class="between"><div class="row"><button id="pause">Ⅱ　暂停回放</button><b id="runtime"></b></div><span id="latency" class="muted"></span></div></section>
+<section class="panel"><div class="between"><h2>当前风险</h2><span id="level"></span></div><div class="risk" id="risk"></div><div class="between"><h2>事件记录</h2><a class="text-button" href="#analysis">查看时间轴 →</a></div><div class="tabs" id="tabs"></div><div class="events" id="feed"></div></section></div>
+<div class="lower-grid"><section class="panel" id="trend"></section><section class="panel stack"><div class="between"><h2>检测概览</h2><button class="text-button" id="more" popovertarget="detailDrawer">检测详情 →</button></div><div class="metrics" id="quick"></div></section></div><br>
+<aside id="detailDrawer" popover aria-label="检测详情"><header class="between"><div><h2>检测详情</h2><small id="sideStatus"></small></div><button popovertarget="detailDrawer" popovertargetaction="hide" aria-label="关闭检测详情">×</button></header><div class="metrics" id="sideMetrics"></div></aside>
+<details id="detail" open><summary>检测详情</summary><div class="metrics" id="metrics"></div></details></div>
+<div id="analysis" class="stack" hidden></div><div id="reports" hidden></div><div id="agent" class="stack" hidden></div><div id="drivers" hidden></div>
+</div></main></div><dialog><div class="between"><h2 id="modalTitle"></h2><button id="close">关闭 ×</button></div><br><div class="stack" id="content"></div></dialog><script type="module" src="app.js"></script></body></html>

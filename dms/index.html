@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#202d40" />
+    <title>DMS 驾驶员监控</title>
+    <link rel="stylesheet" href="/dms.css" />
+  </head>
+  <body>
+    <div class="dms-app">
+      <header class="topbar">
+        <h1 class="brand-title">DMS <span>驾驶员监控</span></h1>
+        <div class="topbar-meta">
+          <span class="live-label"><i class="live-dot" aria-hidden="true"></i><span id="playback-label">数据集回放 · 演示时间轴 10 帧/秒</span></span>
+          <button id="open-api-doc" class="api-link" type="button">接口文档</button>
+        </div>
+      </header>
+
+      <main>
+        <div class="dashboard-grid">
+          <section class="dashboard-left" aria-labelledby="camera-heading">
+            <h2 id="camera-heading" class="section-kicker"><span>驾驶员画面</span><span class="camera-state">离线推理</span></h2>
+            <div class="camera-frame">
+              <div class="camera-scene" role="img" aria-label="演示驾驶员画面，检测到人脸和困倦迹象">
+                <svg viewBox="0 0 960 456" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="windshield" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#b8d5d0"/><stop offset=".52" stop-color="#e4e1c9"/><stop offset="1" stop-color="#879b91"/></linearGradient>
+                    <linearGradient id="dash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#343b41"/><stop offset="1" stop-color="#111820"/></linearGradient>
+                    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#303a42"/><stop offset="1" stop-color="#10171d"/></linearGradient>
+                    <radialGradient id="face" cx=".38" cy=".32" r=".8"><stop stop-color="#e8c6a8"/><stop offset="1" stop-color="#ac806a"/></radialGradient>
+                  </defs>
+                  <rect width="960" height="456" fill="#121b24"/>
+                  <path d="M40 33 Q270 8 518 31 L539 274 L42 300Z" fill="url(#windshield)"/>
+                  <path d="M40 47 L158 35 158 275 40 300Z" fill="#d5d8c3" opacity=".75"/>
+                  <path d="M180 45 296 34 299 274 179 281Z" fill="#d5d2bc" opacity=".55"/>
+                  <path d="M47 207h486v75H47z" fill="#788c83" opacity=".42"/>
+                  <path d="M70 69h75v111h-75zm95-12h112v121H165zm138 8h108v121H303z" fill="#e2e6de" opacity=".65"/>
+                  <path d="M138 43v238m158-241v239M432 38v246" stroke="#64746c" stroke-width="8" opacity=".8"/>
+                  <path d="M102 44 88 125m217-87-19 88M452 42l-14 108" stroke="#3e584d" stroke-width="8" opacity=".65"/>
+                  <path d="M538 0h422v456H557l-21-144z" fill="#111820"/>
+                  <path d="M580 23 947 0v266l-320-4Z" fill="url(#windshield)"/>
+                  <path d="M649 16v255m139-260v262m131-266v263" stroke="#718077" stroke-width="8" opacity=".75"/>
+                  <path d="M540 0q-8 48 9 82l33 315h54L595 44l29-44z" fill="#26313a"/>
+                  <path d="M573 272q91-65 174 1l47 183H504z" fill="#242e37"/>
+                  <path d="M578 283q74-58 143 0l28 173H540z" fill="url(#coat)"/>
+                  <path d="M651 286 683 281 746 456 718 456Z" fill="#a5a9a8" opacity=".75"/>
+                  <path d="M610 199q-12-72 33-99 48-27 89 10 31 28 14 105l-18 44q-38 34-75 0z" fill="#292a2b"/>
+                  <path d="M624 148q6-51 52-55 54-3 66 46l-6 60q-6 53-51 66-44-7-56-58z" fill="url(#face)"/>
+                  <path d="M624 148q-2-51 48-63 54-7 72 40-28-19-52-19-31 4-68 42z" fill="#292a2b"/>
+                  <path d="M631 176q15-9 30 1m34 0q15-10 31 0" fill="none" stroke="#47342c" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M664 201q12 10 23 0m-27 24q16 8 31-1" fill="none" stroke="#815d4d" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M594 238q80 68 174 9l18 43q-106 76-216 0z" fill="#e8e6df"/>
+                  <path d="M0 335q218-41 410-8 159 28 260-3 156-47 290-24v156H0z" fill="url(#dash)"/>
+                  <path d="M0 352q204-31 400 2" stroke="#4b565f" stroke-width="4" fill="none"/>
+                  <ellipse cx="489" cy="461" rx="204" ry="127" fill="none" stroke="#10151a" stroke-width="24"/>
+                  <ellipse cx="489" cy="461" rx="176" ry="99" fill="none" stroke="#69727a" stroke-width="3" opacity=".45"/>
+                  <path d="M0 403q129-24 224 8l30 45H0zm790-21q91-47 170-17v91H770z" fill="#0b1117" opacity=".45"/>
+                  <rect x="615" y="88" width="111" height="166" rx="5" fill="none" stroke="#72e0d2" stroke-width="3"/>
+                  <path d="M615 109h18m-18 0v-18m93 0v18m0-18h-18m-75 145v-18m0 18h18m75 0h-18m18 0v-18" fill="none" stroke="#72e0d2" stroke-width="3"/>
+                  <g fill="#73e7fa" opacity=".92">
+                    <circle cx="636" cy="151" r="2.6"/><circle cx="646" cy="145" r="2.3"/><circle cx="660" cy="143" r="2.6"/><circle cx="674" cy="146" r="2.4"/><circle cx="691" cy="150" r="2.6"/><circle cx="704" cy="157" r="2.3"/>
+                    <circle cx="639" cy="168" r="2.2"/><circle cx="651" cy="164" r="2.6"/><circle cx="665" cy="164" r="2.4"/><circle cx="680" cy="166" r="2.3"/><circle cx="695" cy="171" r="2.6"/>
+                    <circle cx="642" cy="185" r="2.3"/><circle cx="654" cy="183" r="2.5"/><circle cx="666" cy="188" r="2.5"/><circle cx="680" cy="184" r="2.4"/><circle cx="693" cy="187" r="2.4"/>
+                    <circle cx="647" cy="203" r="2.3"/><circle cx="660" cy="204" r="2.3"/><circle cx="673" cy="204" r="2.3"/><circle cx="686" cy="202" r="2.2"/>
+                    <circle cx="652" cy="219" r="2.4"/><circle cx="666" cy="225" r="2.6"/><circle cx="680" cy="221" r="2.4"/><circle cx="661" cy="236" r="2.3"/><circle cx="673" cy="238" r="2.4"/>
+                  </g>
+                  <path d="M631 152q19-15 38 0m-36 0q18 14 37 0m2 0q18-14 36 1m-35 0q18 14 35 0" fill="none" stroke="#ffcf74" stroke-width="1.6" opacity=".92"/>
+                </svg>
+                <div class="camera-top-tags">
+                  <span class="hud-tag"><i class="tiny-dot"></i>驾驶员存在</span>
+                  <span class="hud-tag"><i class="tiny-dot"></i>人脸跟踪中</span>
+                </div>
+                <button id="toggle-playback" class="camera-toggle" type="button" aria-label="暂停演示回放" title="暂停演示回放">Ⅱ</button>
+                <div class="camera-bottom-tags">
+                  <span class="hud-tag warning"><i class="tiny-dot"></i>困倦迹象</span>
+                  <span class="hud-tag">俯仰 -12.4° / 偏航 -20.3° / 侧倾 -1.5°</span>
+                  <span id="frame-rate" class="hud-tag frame-rate">29 ms</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="score-strip" aria-label="驾驶状态评分">
+              <div class="score-cell"><div class="score-head"><span>疲劳分数</span><strong class="score-value">1.00</strong></div><div class="score-bar"><div class="score-fill" style="width:100%"></div></div></div>
+              <div class="score-cell"><div class="score-head"><span>分心分数</span><strong class="score-value">0.00</strong></div><div class="score-bar"><div class="score-fill cyan" style="width:8%"></div></div></div>
+              <div class="score-cell"><div class="score-head"><span>闭眼占比（PERCLOS）</span><strong class="score-value">92%</strong></div><div class="score-bar"><div class="score-fill amber" style="width:92%"></div></div></div>
+            </div>
+          </section>
+
+          <aside class="dashboard-right" aria-label="驾驶风险与事件">
+            <section id="risk-panel" class="risk-panel" aria-labelledby="risk-heading">
+              <div class="risk-heading"><span id="risk-heading">当前风险</span><span id="risk-time">15:08:37</span></div>
+              <p class="risk-status">预警</p>
+              <p class="risk-cause">困倦迹象</p>
+              <p id="risk-note" class="risk-note">请关注路况，适时提醒驾驶员休息。</p>
+              <div class="risk-actions"><button id="acknowledge-risk" class="ack-button" type="button">确认已关注</button></div>
+            </section>
+
+            <div class="telemetry-list" aria-label="实时监控状态">
+              <div class="telemetry-row"><span>疲劳等级</span><strong>困倦</strong></div>
+              <div class="telemetry-row"><span>视线方向</span><strong>未触发偏离</strong></div>
+              <div class="telemetry-row"><span>检测行为</span><strong>行为模型未加载</strong></div>
+            </div>
+
+            <section class="event-section" aria-labelledby="alert-events-heading">
+              <h3 id="alert-events-heading" class="event-title">预警记录</h3>
+              <div id="alert-events" class="event-list" aria-live="polite">
+                <div class="event-row"><time class="event-time">15:08:37</time><span class="event-text">预警 · 困倦迹象</span></div>
+                <div class="event-row"><time class="event-time">15:08:37</time><span class="event-text">高风险 · 持续闭眼</span></div>
+                <div class="event-row"><time class="event-time">15:08:31</time><span class="event-text">提醒 · 请保持清醒驾驶</span></div>
+              </div>
+            </section>
+            <section class="event-section" aria-labelledby="normal-events-heading">
+              <h3 id="normal-events-heading" class="event-title normal">普通事件</h3>
+              <div id="normal-events" class="event-list">
+                <div class="event-row"><time class="event-time">15:08:37</time><span class="event-text">事件 · 慢眨眼</span></div>
+                <div class="event-row"><time class="event-time">15:08:37</time><span class="event-text">事件 · 眨眼</span></div>
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        <section class="details-section" aria-labelledby="details-heading">
+          <button id="toggle-details" class="details-toggle" type="button" aria-expanded="true" aria-controls="details-grid">
+            <span class="disclosure" aria-hidden="true">▼</span><span id="details-heading">检测详情</span>
+          </button>
+          <div id="details-grid" class="details-grid">
+            <div class="detail-cell"><span class="detail-label">眼睛开合比（EAR）</span><strong class="detail-value">0.36</strong></div>
+            <div class="detail-cell"><span class="detail-label">嘴巴开合比（MAR）</span><strong class="detail-value">0.16</strong></div>
+            <div class="detail-cell"><span class="detail-label">闭眼占比（PERCLOS）</span><strong class="detail-value">92%</strong></div>
+            <div class="detail-cell"><span class="detail-label">头姿</span><strong class="detail-value text">俯仰 -12.4° / 偏航 -20.3° / 侧倾 -1.5°</strong></div>
+            <div class="detail-cell"><span class="detail-label">人脸</span><strong class="detail-value text">已跟踪</strong></div>
+            <div class="detail-cell"><span class="detail-label">有效观测</span><strong class="detail-value">100%</strong></div>
+            <div class="detail-cell"><span class="detail-label">连续闭眼</span><strong class="detail-value">0.00 秒</strong></div>
+            <div class="detail-cell"><span class="detail-label">眨眼 / 慢眨眼</span><strong class="detail-value">1 / 2</strong></div>
+            <div class="detail-cell"><span class="detail-label">哈欠</span><strong class="detail-value">0 次</strong></div>
+            <div class="detail-cell"><span class="detail-label">视线偏离</span><strong class="detail-value text">否</strong></div>
+            <div class="detail-cell"><span class="detail-label">低头 / 仰头</span><strong class="detail-value text">否 / 否</strong></div>
+            <div class="detail-cell"><span class="detail-label">持续转头</span><strong class="detail-value text">否</strong></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="api-dialog" class="camera-dialog">
+      <div class="dialog-body">
+        <div class="dialog-heading"><div><h2>演示接口</h2><p>当前页面使用模拟数据，尚未连接真实摄像头或服务端。</p></div><button id="close-api-dialog" class="dialog-close" type="button" aria-label="关闭">×</button></div>
+        <div class="endpoint-list">
+          <div class="endpoint-row"><code>GET</code><span>/api/dms/stream　驾驶员视频帧与人脸关键点</span></div>
+          <div class="endpoint-row"><code>GET</code><span>/api/dms/events　预警与普通事件记录</span></div>
+          <div class="endpoint-row"><code>POST</code><span>/api/dms/events/:id/ack　确认并记录风险处置</span></div>
+        </div>
+      </div>
+    </dialog>
+    <script src="/dms.js"></script>
+  </body>
+</html>

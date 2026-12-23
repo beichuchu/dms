@@ -1,0 +1,32 @@
+                <svg viewBox="0 0 1100 470" role="img" aria-label="驾驶室摄像头示意画面">
+                  <defs>
+                    <linearGradient id="glass" x1="0" y1="0" x2="0.9" y2="1"><stop stop-color="#b9d2d0"/><stop offset=".55" stop-color="#e2dfcd"/><stop offset="1" stop-color="#879a96"/></linearGradient>
+                    <linearGradient id="seat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#39424a"/><stop offset="1" stop-color="#151a1f"/></linearGradient>
+                    <linearGradient id="coat2" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#354351"/><stop offset="1" stop-color="#17212a"/></linearGradient>
+                    <radialGradient id="skin" cx=".4" cy=".3" r=".75"><stop stop-color="#f1c9a3"/><stop offset="1" stop-color="#b27d5d"/></radialGradient>
+                  </defs>
+                  <rect width="1100" height="470" fill="#18232b"/>
+                  <path d="M0 25 Q330 -10 640 24 L665 310H0Z" fill="url(#glass)"/>
+                  <path d="M0 210h650v95H0Z" fill="#738b7e" opacity=".34"/>
+                  <path d="M35 50h175v151H35zm205-12h152v163H240zm184 4h173v167H424z" fill="#f1ede1" opacity=".68"/>
+                  <path d="M211 25v278m176-285v288m203-280v278" stroke="#66766e" stroke-width="11" opacity=".68"/>
+                  <path d="M664 0h436v470H684l-36-193z" fill="#11181e"/>
+                  <path d="M716 22 1080 0v287l-322-6z" fill="url(#glass)"/>
+                  <path d="M803 18v274m130-280v280m122-287v283" stroke="#87968c" stroke-width="8" opacity=".65"/>
+                  <path d="M664 0q-22 58 4 99l37 333h56L710 65l33-65Z" fill="#202a31"/>
+                  <path d="M434 285q112-82 221 1l69 184H355Z" fill="#232d35"/>
+                  <path d="M454 296q93-71 187-3l39 177H398Z" fill="url(#coat2)"/>
+                  <path d="M504 296h41l85 174h-42z" fill="#d6d9d7"/>
+                  <path d="M469 181q-8-89 59-120 61-25 112 21 31 30 18 117l-22 73q-48 49-104 0z" fill="#272523"/>
+                  <path d="M485 156q9-76 67-82 60-5 76 58l-8 90q-13 56-64 66-51-12-65-69z" fill="url(#skin)"/>
+                  <path d="M485 153q5-68 70-82 57-5 81 51-42-26-77-23-34 4-74 54z" fill="#292724"/>
+                  <path d="M496 178q17-12 35 1m44 0q17-12 36 0" fill="none" stroke="#49342a" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M539 199l-4 25m-16 25q24 12 47 0" fill="none" stroke="#8b5b48" stroke-width="4" stroke-linecap="round"/>
+                  <path d="M0 340q240-42 440-5 167 32 318-1 181-44 342-20v156H0Z" fill="#11171c"/>
+                  <path d="M0 363q210-34 427 1" stroke="#48535a" stroke-width="5" fill="none"/>
+                  <ellipse cx="551" cy="492" rx="243" ry="129" fill="none" stroke="#0d1216" stroke-width="28"/>
+                  <ellipse cx="551" cy="492" rx="207" ry="95" fill="none" stroke="#737b80" stroke-width="3" opacity=".42"/>
+                  <rect x="478" y="82" width="158" height="201" rx="5" fill="none" stroke="#5de1bd" stroke-width="3" stroke-dasharray="10 5"/>
+                  <path d="M478 106v-24h24m110 0h24v24m0 153v24h-24m-110 0h-24v-24" fill="none" stroke="#5de1bd" stroke-width="5"/>
+                  <circle cx="514" cy="179" r="4" fill="#72e5fa"/><circle cx="543" cy="173" r="4" fill="#72e5fa"/><circle cx="579" cy="174" r="4" fill="#72e5fa"/><circle cx="608" cy="180" r="4" fill="#72e5fa"/>
+                </svg>
