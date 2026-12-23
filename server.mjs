@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createOpenAIAssistant } from './openai-assistant.mjs';
+import { createChatGPTAuth } from './chatgpt-oauth.mjs';
 
 const ROOT = process.cwd();
 const REAL_ROOT = realpathSync(ROOT);
@@ -19,6 +20,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -114,7 +116,8 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-const handleOpenAI = createOpenAIAssistant({ root: ROOT, sendJson });
+const chatGPT = createChatGPTAuth({ root: ROOT, port: PORT, sendJson });
+const handleOpenAI = createOpenAIAssistant({ root: ROOT, sendJson, chatGPT });
 
 async function handleReviewApi(req, res) {
   const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
@@ -278,6 +281,13 @@ const server = createServer((req, res) => {
     return;
   }
   const pathname = (req.url ?? '').split('?')[0];
+  if (pathname === '/auth/callback' || pathname.startsWith('/api/dms/assistant/chatgpt/')) {
+    chatGPT.handle(req, res, pathname).catch(() => {
+      if (!res.headersSent) sendJson(res, 503, { error: 'chatgpt_unavailable' });
+      else res.destroy();
+    });
+    return;
+  }
   if (pathname === '/api/dms/assistant/openai/status' || pathname === '/api/dms/assistant/openai/answer') {
     handleOpenAI(req, res, pathname).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'could_not_process_request' });

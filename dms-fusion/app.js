@@ -1,6 +1,7 @@
 import {session,measure,demo,camera,loadFace,overlay,stats,types,flaggedMetrics} from './engine.js'
 import {answerTrip,eventLevel,relativeTime} from './report-assistant.js'
 import {cloudReport} from './cloud-report.js'
+import {bindConnection,connectionMarkup,returnedReport} from './assistant-connection.js'
 import {driverUI} from './drivers.js'
 import {weekly} from './weekly.js'
 import {createBehaviorTracker,createYoloClient,drawYolo,yoloEvidence} from './yolo.js'
@@ -52,7 +53,9 @@ $('nav').innerHTML=Object.entries(names).map(([key,name],i)=>'<a class="nav-item
 let driver=null,archive=[]
 let reportDriverId='',reportDate='',reportTripId=null
 let agentDriverId=null,agentTripId=null,agentFocus=null,inspectedTrip=null,agentModelReady=false
-let agentCloudEnabled=false
+const oauthReturn=returnedReport()
+const cloudPreferences={provider:'local',model:'',message:oauthReturn.message||''}
+let returnedSelection=oauthReturn.selection
 const previewData=structuredClone(s)
 function activate(p){
  const changed=driver?.id!==p?.id
@@ -310,15 +313,20 @@ function agentTrips(){
  return [...active,...archiveForDriver]
 }
 function assistant(){
+ if(returnedSelection&&db){
+  resetAgent(returnedSelection.driverId??null,returnedSelection.tripId??null)
+  returnedSelection=null
+ }
  const trips=agentTrips()
  const t=trips.find(item=>item.id===agentTripId)||trips[0]
  if(!t){
-  html('agent','<section class="panel stack driverEmpty"><h2>暂无可分析的驾驶记录</h2><p>完成一次监控后，可以在驾驶报告中打开助手。</p><div class="row"><a href="#reports">查看驾驶报告</a>'+btn('选择驾驶员','pick','primary')+'</div></section>')
+  html('agent','<section class="panel stack driverEmpty"><h2>暂无可分析的驾驶记录</h2><p>完成一次监控后，可以在驾驶报告中打开助手。</p><div class="row"><a href="#reports">查看驾驶报告</a>'+btn('选择驾驶员','pick','primary')+'</div>'+connectionMarkup+'</section>')
+  bindConnection(id('agentConnection'),cloudPreferences,{driverId:agentDriverId,tripId:agentTripId})
   return
  }
  if(agentTripId!==t.id){agentTripId=t.id;agentFocus=null;chat=[]}
  const name=t.driverName||reportProfile(t)?.name||driver?.name||'驾驶员'
- html('agent','<section class="panel stack"><div class="between"><h2>驾驶安全助手 · '+esc(name)+'</h2><span class="chip" id="agentMode">本地报告分析</span></div><div class="row"><label>分析行程 <select id="context">'+trips.map(item=>'<option value="'+item.id+'">'+esc(item.source)+' · '+date(item.id)+(item.end?'':'（监控中）')+'</option>').join('')+'</select></label>'+(agentDriverId!=null&&driver?btn('切回当前驾驶员','agentCurrent'):'')+'</div><div class="row"><label><input type="checkbox" id="cloudMode" disabled aria-describedby="cloudStatus"> 使用 OpenAI 云端</label><small id="cloudStatus">正在检查 API 配置</small></div><div class="row">'+['这趟最值得回看哪次？','手机相关事件有几次？','和上次对比','总结本次行程'].map(q=>btn(q,'ask'+q)).join('')+'</div><div id="chat" class="chat stack" aria-live="polite"></div><form><input required maxlength="500" aria-label="提问" placeholder="询问事件、指标或历史变化"><button class="primary">发送</button></form></section>')
+ html('agent','<section class="panel stack"><div class="between"><h2>驾驶安全助手 · '+esc(name)+'</h2><span class="chip" id="agentMode">本地报告分析</span></div><div class="row"><label>分析行程 <select id="context">'+trips.map(item=>'<option value="'+item.id+'">'+esc(item.source)+' · '+date(item.id)+(item.end?'':'（监控中）')+'</option>').join('')+'</select></label>'+(agentDriverId!=null&&driver?btn('切回当前驾驶员','agentCurrent'):'')+'</div>'+connectionMarkup+'<div class="row">'+['这趟最值得回看哪次？','手机相关事件有几次？','和上次对比','总结本次行程'].map(q=>btn(q,'ask'+q)).join('')+'</div><div id="chat" class="chat stack" aria-live="polite"></div><form><input required maxlength="500" aria-label="提问" placeholder="询问事件、指标或历史变化"><button class="primary">发送</button></form></section>')
  const picker=id('context')
  picker.value=String(t.id)
  picker.onchange=()=>{agentTripId=Number(picker.value);agentFocus=null;chat=[];showChat()}
@@ -329,17 +337,7 @@ function assistant(){
   agentModelReady=status?.ready===true
   badge.textContent=agentModelReady?'本地报告分析 · Qwen 可用':'本地报告分析'
  }).catch(()=>{if(badge.isConnected)agentModelReady=false})
- const cloud=id('cloudMode'), cloudStatus=id('cloudStatus')
- const routingInfo='开启后，你的问题和匿名行程摘要会发送给 OpenAI。'
- cloud.onchange=()=>{agentCloudEnabled=cloud.checked}
- fetch('/api/dms/assistant/openai/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(status=>{
-  if(!cloud.isConnected)return
-  cloud.disabled=status?.configured!==true
-  cloud.checked=!cloud.disabled&&agentCloudEnabled
-  cloudStatus.textContent=cloud.disabled?
-   (status?.error==='config_unreadable'?'无法读取本机 .env 配置。':'等待在本机 .env 配置 API Key。') :
-   status.model+' · '+routingInfo
- }).catch(()=>{if(cloud.isConnected)cloudStatus.textContent='无法读取 OpenAI 配置。'})
+ bindConnection(id('agentConnection'),cloudPreferences,{driverId:agentDriverId,tripId:agentTripId})
  showChat()
 }
 function showChat(){
@@ -360,14 +358,18 @@ const cloudErrors={
  api_authorization_failed:'请检查 API Key 和模型访问权限',
  api_rate_or_quota:'请检查 API 额度和速率限制',
  missing_api_key:'请检查本机 API Key 配置',
+ chatgpt_sign_in_required:'请重新登录 ChatGPT 并授权套餐用量',
+ chatgpt_model_unavailable:'请在 ChatGPT 模型列表重新选择',
+ chatgpt_models_unavailable:'无法读取 ChatGPT 可用模型',
+ api_incomplete:'云端回答未完成',
  api_unreachable:'连接超时或服务不可用',
  api_refusal:'云端未返回可用回答'
 }
-async function cloudAnswer(entry,trip,previous,question,focus){
+async function cloudAnswer(entry,trip,previous,question,focus,provider){
  const response=await fetch('/api/dms/assistant/openai/answer',{
   method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({question,report:cloudReport(trip,focus),previous:cloudReport(previous,null,false)}),
-  signal:AbortSignal.timeout(24500)
+  body:JSON.stringify({question,provider,model:provider==='chatgpt'?$('#chatGPTModels select')?.value:undefined,report:cloudReport(trip,focus),previous:cloudReport(previous,null,false)}),
+  signal:AbortSignal.timeout(provider==='chatgpt'?85000:24500)
  })
  const result=await response.json()
  if(!response.ok)throw Error(cloudErrors[result.error]||'云端未返回可用回答')
@@ -375,7 +377,7 @@ async function cloudAnswer(entry,trip,previous,question,focus){
  if(!chat.includes(entry))return
  entry.text=result.answer
  entry.evidence=result.evidence.filter(i=>Number.isInteger(i)&&trip.events[i]).map(index=>({trip,index}))
- entry.label+=' · OpenAI '+result.model
+ entry.label+=' · '+(provider==='chatgpt'?'ChatGPT':'OpenAI')+' '+result.model
  if(entry.evidence.length===1&&chat.at(-1)===entry)agentFocus=entry.evidence[0]
 }
 async function ask(raw){
@@ -396,17 +398,17 @@ async function ask(raw){
   }
  }
  const previous=trips.find(t=>t.id<trip.id&&t.end&&t.source===trip.source)
- const useCloud=id('cloudMode')?.checked===true
+ const provider=id('assistantProvider')?.value
  const focus=agentFocus
  const answer=answerTrip(trip,question,{previous,focus})
  if(answer.evidence.length===1)agentFocus=answer.evidence[0]
  const entry={question,...answer,label:trip.source+' · '+date(trip.id)}
  chat.push(entry)
  showChat()
- if(useCloud){
+ if(provider==='chatgpt'||provider==='api'){
   entry.text='正在请求 OpenAI 云端回答…';showChat()
   try{
-   await cloudAnswer(entry,trip,previous,question,focus)
+   await cloudAnswer(entry,trip,previous,question,focus,provider)
    if(chat.includes(entry))showChat()
    return
   }catch(error){

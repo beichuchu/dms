@@ -36,7 +36,37 @@ function readConfig(root) {
   return { key, model };
 }
 
-export function createOpenAIAssistant({root,sendJson,fetchResponse=fetch}) {
+// OAuth Responses are delivered as server-sent events.
+async function completedResponse(response) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = '', outputText = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw Error('api_incomplete');
+      buffered += value;
+      if (buffered.length > 1024 * 1024 || outputText.length > 24000) throw Error('invalid_api_answer');
+      for (let boundary = buffered.search(/\r?\n\r?\n/); boundary >= 0; boundary = buffered.search(/\r?\n\r?\n/)) {
+        const event = buffered.slice(0,boundary).split(/\r?\n/)
+          .filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+        buffered = buffered.slice(boundary).replace(/^\r?\n\r?\n/, '');
+        if (!event || event === '[DONE]') continue;
+        const data = JSON.parse(event);
+        if (data.type === 'response.output_text.delta') outputText += data.delta ?? '';
+        if (data.type === 'response.completed') return { ...data.response, streamedText: outputText };
+        if (['response.failed','response.incomplete','error'].includes(data.type)) {
+          const err = data.response?.error?.code ?? data.code;
+          throw Error(['rate_limit_exceeded','insufficient_quota','usage_limit_reached'].includes(err)
+            ? 'api_rate_or_quota' : 'api_incomplete');
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+export function createOpenAIAssistant({root,sendJson,chatGPT,fetchResponse=fetch}) {
   return async function handleOpenAIAssistant(req,res,path) {
     const status = path === '/api/dms/assistant/openai/status';
     if (req.method !== (status ? 'GET' : 'POST')) {
@@ -47,7 +77,6 @@ export function createOpenAIAssistant({root,sendJson,fetchResponse=fetch}) {
     if (status) {
       return sendJson(res,200,{configured:Boolean(config.key),model:config.model??defaultModel,error:config.error});
     }
-    if (config.error || !config.key) return sendJson(res,503,{error:config.error??'missing_api_key'});
     if (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
       return sendJson(res,403,{error:'invalid_origin'});
     }
@@ -61,36 +90,52 @@ export function createOpenAIAssistant({root,sendJson,fetchResponse=fetch}) {
       if (size > 24 * 1024) return sendJson(res,413,{error:'request_too_large'});
       chunks.push(chunk);
     }
-    let input;
+    let input, useChatGPT, requestedModel;
     try {
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const question = typeof payload?.question === 'string' ? payload.question.trim() : '';
       const report = sanitizeCloudReport(payload?.report);
       if (!question || question.length > 500 || !report) throw Error();
+      useChatGPT = payload.provider === 'chatgpt';
+      requestedModel = typeof payload.model === 'string' ? payload.model.slice(0, 150) : undefined;
       input = { question, report, previous: sanitizeCloudReport(payload.previous) };
     } catch {
       return sendJson(res,400,{error:'invalid_question_or_report'});
     }
+    let auth = config;
+    if (useChatGPT) {
+      if (req.headers.origin !== 'http://' + req.headers.host) return sendJson(res,403,{error:'invalid_origin'});
+      try { auth = await chatGPT.access(requestedModel, req.headers.host); }
+      catch (error) {
+        const allowedErrors = ['chatgpt_sign_in_required','chatgpt_models_unavailable','chatgpt_model_unavailable'];
+        return sendJson(res,503,{error:allowedErrors.includes(error.message)?error.message:'api_unreachable'});
+      }
+    }
+    if (auth.error || !auth.key) return sendJson(res,503,{error:auth.error??'missing_api_key'});
     try {
-      const body = {
-        model:config.model,instructions,input:JSON.stringify(input),store:false,max_output_tokens:1000,
+      const body = useChatGPT ? {
+        model:auth.model,store:false,stream:true,
+        input:[{role:'developer',content:instructions+'\n返回 JSON 对象，包含字符串 answer 和整数数组 evidence，不要用代码块。'},
+          {role:'user',content:JSON.stringify(input)}],
+      } : {
+        model:auth.model,instructions,input:JSON.stringify(input),store:false,max_output_tokens:1000,
         text:{format},
-        ...(config.model===defaultModel?{reasoning:{effort:'low'}}:{}),
+        ...(auth.model===defaultModel?{reasoning:{effort:'low'}}:{}),
       };
       const response = await fetchResponse('https://api.openai.com/v1/responses',{
-        method:'POST',headers:{authorization:'Bearer '+config.key,'content-type':'application/json'},
-        body:JSON.stringify(body),signal:AbortSignal.timeout(22000),
+        method:'POST',headers:{authorization:'Bearer '+auth.key,'content-type':'application/json'},
+        body:JSON.stringify(body),signal:AbortSignal.timeout(useChatGPT?60000:22000),redirect:'error',
       });
       if (!response.ok) {
         const error = response.status===401||response.status===403?'api_authorization_failed':
           response.status===429?'api_rate_or_quota':'api_request_failed';
         return sendJson(res,502,{error});
       }
-      const data = await response.json();
+      const data = useChatGPT ? await completedResponse(response) : await response.json();
       const messages = (Array.isArray(data.output)?data.output:[]).flatMap(item=>item.type==='message'?item.content??[]:[]);
       if (messages.some(item=>item.type==='refusal')) return sendJson(res,422,{error:'api_refusal'});
       if (data.status!=='completed') return sendJson(res,502,{error:'api_incomplete'});
-      const text = messages.filter(item=>item.type==='output_text').map(item=>item.text).join('');
+      const text = messages.filter(item=>item.type==='output_text').map(item=>item.text).join('') || data.streamedText || '';
       let parsed;
       try { parsed=JSON.parse(text); } catch { return sendJson(res,502,{error:'invalid_api_answer'}); }
       if (typeof parsed?.answer!=='string'||!parsed.answer.trim()||!Array.isArray(parsed.evidence)) {
@@ -98,9 +143,10 @@ export function createOpenAIAssistant({root,sendJson,fetchResponse=fetch}) {
       }
       const available = new Set(input.report.events.map(event=>event.index));
       const evidence = [...new Set(parsed.evidence.filter(index=>available.has(index)))].slice(0,3);
-      return sendJson(res,200,{answer:parsed.answer.trim().slice(0,2000),evidence,model:config.model});
-    } catch {
-      return sendJson(res,503,{error:'api_unreachable'});
+      return sendJson(res,200,{answer:parsed.answer.trim().slice(0,2000),evidence,model:auth.model});
+    } catch (error) {
+      const known=['api_incomplete','api_rate_or_quota','invalid_api_answer'];
+      return sendJson(res,503,{error:known.includes(error.message)?error.message:'api_unreachable'});
     }
   };
 }
