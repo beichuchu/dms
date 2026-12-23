@@ -6,6 +6,7 @@ import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path
 const ROOT = process.cwd();
 const REAL_ROOT = realpathSync(ROOT);
 const PORT = Number(process.env.PORT);
+const YOLO_PORT = Number(process.env.DMS_PORT ?? 8000);
 if (!Number.isInteger(PORT) || PORT <= 0) {
   console.error('PORT must be set to the port to listen on');
   process.exit(2);
@@ -169,6 +170,45 @@ async function handleReviewApi(req, res) {
   sendJson(res, 200, { review: record });
 }
 
+async function handleYoloApi(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('allow', 'POST');
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  }
+  if (!Number.isInteger(YOLO_PORT) || YOLO_PORT < 1 || YOLO_PORT > 65535 || YOLO_PORT === PORT) {
+    return sendJson(res, 503, { error: 'Invalid YOLO service port' });
+  }
+  const length = Number(req.headers['content-length']);
+  if (!Number.isInteger(length) || length < 1 || length > 2 * 1024 * 1024) {
+    return sendJson(res, 400, { error: 'Expected a JPEG frame up to 2 MB' });
+  }
+  const chunks = [];
+  let received = 0;
+  for await (const chunk of req) {
+    received += chunk.length;
+    if (received > length) return sendJson(res, 400, { error: 'Invalid frame length' });
+    chunks.push(chunk);
+  }
+  const jpeg = Buffer.concat(chunks);
+  if (jpeg.length !== length || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) {
+    return sendJson(res, 400, { error: 'Invalid JPEG frame' });
+  }
+  try {
+    const response = await fetch('http://127.0.0.1:' + YOLO_PORT + '/api/detect?w=inc', {
+      method: 'POST',
+      headers: { 'content-type': 'image/jpeg' },
+      body: jpeg,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      return sendJson(res, 502, { error: 'YOLO inference failed' });
+    }
+    return sendJson(res, 200, await response.json());
+  } catch (error) {
+    return sendJson(res, 503, { error: 'YOLO service unavailable' });
+  }
+}
+
 function withReloadClient(html) {
   const end = html.toLowerCase().lastIndexOf('</body>');
   return end < 0 ? html + RELOAD_CLIENT : html.slice(0, end) + RELOAD_CLIENT + html.slice(end);
@@ -185,6 +225,13 @@ const server = createServer((req, res) => {
   if (req.url === RELOAD_PATH) {
     res.writeHead(204, { 'cache-control': 'no-store' });
     res.end();
+    return;
+  }
+  if ((req.url ?? '').split('?')[0] === '/api/dms/yolo/detect') {
+    handleYoloApi(req, res).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'Could not process YOLO frame' });
+      else res.destroy();
+    });
     return;
   }
   if ((req.url ?? '').startsWith('/api/dms/')) {

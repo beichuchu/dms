@@ -1,4 +1,4 @@
-export const types=['眨眼','慢眨眼','持续闭眼','哈欠','低头','仰头','持续转头','视线离开','手持电话']
+export const types=['眨眼','慢眨眼','持续闭眼','哈欠','低头','仰头','持续转头','视线离开','手持电话','手机使用','吸烟','喝水','双手离盘']
 export const blank=()=>({valid:false,events:[]})
 export function demo(i){
  const t=i/10, phase=t%30
@@ -8,19 +8,19 @@ export function demo(i){
  pitch,yaw,roll:3*Math.sin(t/2),gaze:phase>=3&&phase<5?'右侧':yaw>25?'左侧':'前方',behavior:phase>=23&&phase<25?'手持电话':'未触发',ms:24+i%7}
 }
 let model,objects,lastCheck=-Infinity,phone
-export async function loadFace(){
- if(model&&objects)return
+export async function loadFace(localPhone=true){
+ if(model&&(!localPhone||objects))return
  const {FilesetResolver,FaceLandmarker,ObjectDetector}=await import('./vision_bundle.mjs')
  const files=await FilesetResolver.forVisionTasks('./wasm')
  const binary=await fetch(files.wasmBinaryPath)
  if(!binary.ok)throw Error('无法读取本地推理引擎')
  files.wasmBinaryPath=URL.createObjectURL(new Blob([await binary.arrayBuffer()],{type:'application/wasm'}))
  try{
- model=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'./face.task'},runningMode:'VIDEO',numFaces:1,outputFacialTransformationMatrixes:true})
- objects=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'./objects.tflite'},runningMode:'VIDEO',categoryAllowlist:['cell phone'],scoreThreshold:.5})
+ model??=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'./face.task'},runningMode:'VIDEO',numFaces:1,outputFacialTransformationMatrixes:true})
+ if(localPhone)objects??=await ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:'./objects.tflite'},runningMode:'VIDEO',categoryAllowlist:['cell phone'],scoreThreshold:.5})
  }finally{URL.revokeObjectURL(files.wasmBinaryPath)}
 }
-export function camera(video,ctx,show){
+export function camera(video,ctx,show,localPhone=true){
  const start=performance.now(),res=model.detectForVideo(video,start),points=res.faceLandmarks[0]
  ctx.canvas.width=video.videoWidth;ctx.canvas.height=video.videoHeight
  if(!points)return blank()
@@ -31,15 +31,15 @@ export function camera(video,ctx,show){
  const m=res.facialTransformationMatrixes[0].data,deg=180/Math.PI
  const yaw=Math.asin(Math.max(-1,Math.min(1,-m[2])))*deg,pitch=Math.atan2(m[6],m[10])*deg,roll=Math.atan2(m[1],m[0])*deg
  const iris=(dist(468,33)/dist(133,33)+dist(473,362)/dist(362,263))/2
- if(start-lastCheck>350){
+ if(localPhone&&objects&&start-lastCheck>350){
   phone=objects.detectForVideo(video,start).detections[0]?.boundingBox
   lastCheck=start
  }
- if(phone&&show){
+ if(localPhone&&phone&&show){
   ctx.strokeStyle='#ff985a'
   ctx.strokeRect(phone.originX,phone.originY,phone.width,phone.height)
  }
- return {valid:true,iris,ear,mar:dist(13,14)/dist(78,308),pitch,yaw,roll,gaze:ear<.2?'无法判定':Math.abs(yaw)>23||Math.abs(iris-.5)>.15?'偏离':'前方',behavior:phone?'画面中有手机':'未触发',ms:Math.round(performance.now()-start)}
+ return {valid:true,iris,ear,mar:dist(13,14)/dist(78,308),pitch,yaw,roll,gaze:ear<.2?'无法判定':Math.abs(yaw)>23||Math.abs(iris-.5)>.15?'偏离':'前方',behavior:localPhone&&phone?'画面中有手机':'未触发',ms:Math.round(performance.now()-start)}
 }
 export function overlay(ctx,p){
  if(!p.length)return
@@ -53,8 +53,16 @@ export function session(source,preview=false){
 export function measure(s,m,at,ref=null){
  const n=s.n++,prev=s.last
  s.last=m;m.at=at
- if(!m.valid){s.active={};s.closed=0;return}
  const elapsed=prev.at&&s.source!=='演示回放'?Math.min(3,Math.max(0,(at-prev.at)/100)):1
+ if(!m.valid){
+  s.active={};s.closed=0
+  if(m.yoloObserved){
+   m.distraction=behaviorScore(m.yoloAlerts)
+   m.level=behaviorLevel(m.yoloAlerts)
+   recordRisk(s,m,prev,n,at,elapsed)
+  }
+  return
+ }
  s.observed=(s.observed||0)+1
  s.valid+=elapsed
  const eye=ref?(ref.open+ref.closed)/2:.2
@@ -90,16 +98,28 @@ export function measure(s,m,at,ref=null){
  }
  m.shut=s.closed
  m.fatigue??=Math.min(1,m.perclos*.8+s.closed/23+Math.max(0,m.mar-(ref?ref.rest+.05:.23))*.8)
- m.distraction??=Math.min(1,Math.max(Math.abs(m.yaw)/(turn*1.84),Math.abs(m.pitch)/38,!['前方','无法判定'].includes(m.gaze)?.75:0,m.behavior==='手持电话'?.95:0))
+ m.distraction??=Math.min(1,Math.max(Math.abs(m.yaw)/(turn*1.84),Math.abs(m.pitch)/38,!['前方','无法判定'].includes(m.gaze)?.75:0,m.behavior==='手持电话'?.95:0,behaviorScore(m.yoloAlerts)))
  m.level??=Math.max(m.fatigue,m.distraction)>=.85?'高风险':Object.keys(s.active).length||Math.max(m.fatigue,m.distraction)>=.6?'预警':'正常'
+ recordRisk(s,m,prev,n,at,elapsed)
+}
+function behaviorLevel(alerts){
+ return alerts?.some(e=>e.severity==='高风险')?'高风险':alerts?.length?'预警':'正常'
+}
+function behaviorScore(alerts){
+ const level=behaviorLevel(alerts)
+ return level==='高风险'?.9:level==='预警'?.65:0
+}
+function recordRisk(s,m,prev,n,at,elapsed){
+ s.assessed=(s.assessed||0)+elapsed
  s.scoreSums??={f:0,d:0}
- s.scoreSums.f+=m.fatigue*elapsed
+ s.scoreSums.f+=(m.fatigue??0)*elapsed
  s.scoreSums.d+=m.distraction*elapsed
  if(m.level!=='正常')s.risk+=elapsed
- if(n%10===0||!prev.valid||m.level!==prev.level)s.samples.push({n,at,f:m.fatigue,d:m.distraction})
+ if(n%10===0||(!prev.valid&&!prev.yoloObserved)||m.valid!==prev.valid||m.level!==prev.level)s.samples.push({n,at,f:m.fatigue??null,d:m.distraction})
 }
 export function flaggedMetrics(s,overview=new Set()){
  const m=s.last,flags=new Set()
+ if(m.yoloAlerts?.length&&!s.end)overview.add('行为识别')
  if(!m.valid||s.end)return flags
  const active=s.remote?[
   ...(Array.isArray(m.activeAlerts)?m.activeAlerts:[]),
@@ -126,5 +146,7 @@ export function stats(s){
  if(alerts.some(e=>/眼|哈欠|疲劳/.test(e.name)))advice.push('出现疲劳相关信号，建议在安全地点停车休息。')
  if(alerts.some(e=>/头|视线|分心/.test(e.name)))advice.push('回看视线和头姿变化，行驶前完成导航设置。')
  if(alerts.some(e=>/电话|手机/.test(e.name)))advice.push('行驶中避免手持电话，停车后再处理消息。')
- return {counts,alerts:alerts.length,ratio:s.valid?(s.risk/s.valid*100).toFixed(1)+'%':'—',advice:advice.join(' ')||(!s.valid?'缺少有效观测，无法评估。':alerts.length?'请逐条核对预警原因。':'未记录预警，请保持专注。')}
+ if(alerts.some(e=>/吸烟|喝水|双手离盘/.test(e.name)))advice.push('请回看分心行为，保持对方向盘和道路的注意。')
+ const assessed=s.assessed??s.valid
+ return {counts,alerts:alerts.length,ratio:assessed?(s.risk/assessed*100).toFixed(1)+'%':'—',advice:advice.join(' ')||(!assessed?'缺少有效观测，无法评估。':alerts.length?'请逐条核对预警原因。':'未记录预警，请保持专注。')}
 }

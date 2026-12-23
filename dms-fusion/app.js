@@ -2,10 +2,12 @@ import {session,measure,demo,camera,loadFace,overlay,stats,types,flaggedMetrics}
 import {intent} from './intent.js'
 import {driverUI} from './drivers.js'
 import {weekly} from './weekly.js'
+import {createBehaviorTracker,createYoloClient,drawYolo,yoloEvidence} from './yolo.js'
 const $=q=>document.querySelector(q),id=k=>$('#'+k),html=(k,v)=>{if(id(k)&&id(k).innerHTML!==v)id(k).innerHTML=v}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const clock=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false}),date=t=>new Date(t).toLocaleDateString('zh-CN')+' '+clock(t)
 const duration=n=>Math.floor(Math.round(n)/600)+' 分 '+(Math.round(n)%600/10).toFixed(1)+' 秒'
+const fixed=(value,places=2)=>Number.isFinite(value)?value.toFixed(places):'—'
 const metric=(o,flags,urgent)=>Object.entries(o).map(([k,v])=>'<div'+(flags?.has(k)?' class="flagged'+(urgent?' urgent':'')+'"':'')+'><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')
 const btn=(label,action,cls='')=>'<button class="'+cls+'" data-action="'+action+'">'+label+'</button>'
 const source=id('source'),video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d')
@@ -39,7 +41,7 @@ id('alarmSound').onclick=async()=>{
  id('alarmSound').textContent='预警声音：'+(soundOn?'开启':'关闭')
  id('alarmSound').setAttribute('aria-pressed',String(soundOn))
 }
-let s=session('本机摄像头',true),historyList=[],page,run=false,paused=false,filter=0,stream,timer,serial=0,review,db,player,chat=[],selected
+let s=session('本机摄像头',true),historyList=[],page,run=false,paused=false,filter=0,stream,timer,serial=0,review,db,player,chat=[],selected,yoloClient
 source.selectedIndex=1
 id('art').hidden=true
 id('stage').insertAdjacentHTML('afterbegin','<div id="cameraWaiting">摄像头待启动 · 请确认驾驶员后启动监控</div>')
@@ -107,16 +109,19 @@ function route(){
 window.onhashchange=route
 function cards(values){return values.map(([name,value],i)=>'<div class="summary-card"><span class="summary-icon '+['orange','blue','green','violet'][i]+'">'+['◔','◎','◫','◷'][i]+'</span><div><small>'+name+'</small><strong>'+value+'</strong></div></div>').join('')}
 function chip(v,hot){return '<span class="chip '+(hot?'warn':'safe')+'">'+esc(v)+'</span>'}
-const paths=(a,k,width)=>a.map((m,i)=>(i?'L':'M')+(m.n/width*800).toFixed(2)+' '+(100-m[k]*100).toFixed(1)).join(' ')
+const paths=(a,k,width)=>a.map((m,i)=>Number.isFinite(m[k])?(Number.isFinite(a[i-1]?.[k])?'L':'M')+(m.n/width*800).toFixed(2)+' '+(100-m[k]*100).toFixed(1):'').join(' ')
 function chart(t,full=false){
  const width=Math.max(1,t.n-1),a=t.samples,step=Math.max(1,Math.ceil(a.length/800)),points=a.filter((_,i)=>i%step===0||i===a.length-1)
  return '<div class="between"><h2>风险趋势</h2><span class="legend">● 疲劳　<span class="orangeText">● 分心</span></span></div>'+
- (!a.length?'<div class="empty">等待有效观测</div>':'<div class="plot">'+[0,50,100].map(v=>'<label style="bottom:'+v+'%">'+v+'</label>').join('')+'<svg viewBox="0 0 800 100" preserveAspectRatio="none">'+['f','d'].map((k,i)=>'<path d="'+paths(points,k,width)+'" stroke="'+(i?'#ed925d':'#5075eb')+'" stroke-width="2" vector-effect="non-scaling-stroke" fill="none"/>').join('')+'</svg>'+t.events.map((e,i)=>'<button class="pin '+(e.alert?'hot':'')+'" title="'+esc(e.name)+' '+clock(e.at)+'" aria-label="'+esc(e.name)+' '+clock(e.at)+'" style="left:'+e.index/width*100+'%;bottom:'+Math.max(e.metrics.fatigue,e.metrics.distraction)*100+'%" data-action="'+(full?'point':'event')+i+'"></button>').join('')+'</div><div class="between scale">'+[0,.25,.5,.75,1].map(v=>'<small>'+clock(a[Math.round(v*(a.length-1))].at)+'</small>').join('')+'</div>')
+ (!a.length?'<div class="empty">等待有效观测</div>':'<div class="plot">'+[0,50,100].map(v=>'<label style="bottom:'+v+'%">'+v+'</label>').join('')+'<svg viewBox="0 0 800 100" preserveAspectRatio="none">'+['f','d'].map((k,i)=>'<path d="'+paths(points,k,width)+'" stroke="'+(i?'#ed925d':'#5075eb')+'" stroke-width="2" vector-effect="non-scaling-stroke" fill="none"/>').join('')+'</svg>'+t.events.map((e,i)=>'<button class="pin '+(e.alert?'hot':'')+'" title="'+esc(e.name)+' '+clock(e.at)+'" aria-label="'+esc(e.name)+' '+clock(e.at)+'" style="left:'+e.index/width*100+'%;bottom:'+Math.max(e.metrics.fatigue??0,e.metrics.distraction??0)*100+'%" data-action="'+(full?'point':'event')+i+'"></button>').join('')+'</div><div class="between scale">'+[0,.25,.5,.75,1].map(v=>'<small>'+clock(a[Math.round(v*(a.length-1))].at)+'</small>').join('')+'</div>')
 }
 function row(e,i,action='event'){
- return '<button class="event" data-action="'+action+i+'"><i class="'+(e.alert?'hot':'')+'"></i><span><b>'+esc(e.name)+'</b><small>'+clock(e.at)+'　·　'+(e.len/10).toFixed(1)+' 秒</small></span>'+chip(e.ack?'已确认':e.alert?'预警':'普通事件',e.alert&&!e.ack)+' ›</button>'
+ return '<button class="event" data-action="'+action+i+'"><i class="'+(e.alert?'hot':'')+'"></i><span><b>'+esc(e.name)+'</b><small>'+clock(e.at)+'　·　'+(e.len/10).toFixed(1)+' 秒</small></span>'+chip(e.ack?'已确认':e.alert?e.severity||'预警':'普通事件',e.alert&&!e.ack)+' ›</button>'
 }
-function details(m){return m.valid?{'疲劳评分':m.fatigue.toFixed(2),'分心评分':m.distraction.toFixed(2),'EAR':m.ear.toFixed(3),'MAR':m.mar.toFixed(3),'PERCLOS':(100*m.perclos).toFixed(1)+'%','俯仰 / 偏航 / 侧倾':[m.pitch,m.yaw,m.roll].map(x=>Math.round(x)+'°').join(' / '),'视线方向':m.gaze,'行为识别':m.behavior}:{}}
+function details(m){
+ const behavior={'分心评分':fixed(m.distraction),'行为识别':m.behavior||'—'}
+ return m.valid?{...behavior,'疲劳评分':fixed(m.fatigue),'EAR':fixed(m.ear,3),'MAR':fixed(m.mar,3),'PERCLOS':(100*m.perclos).toFixed(1)+'%','俯仰 / 偏航 / 侧倾':[m.pitch,m.yaw,m.roll].map(x=>Math.round(x)+'°').join(' / '),'视线方向':m.gaze}:m.yoloObserved||m.yoloAlerts?.length?behavior:{}
+}
 function render(){
  id('identity').textContent=driver?driver.name+' · '+driver.code+'　⌄':'选择驾驶员'
  id('identity').disabled=run||source.disabled||id('start').hidden
@@ -132,18 +137,18 @@ function render(){
  html('latency',m.valid?(s.personalized?'个人校准 · ':'')+s.source+' · '+m.ms+' ms':'暂无数据');html('runtime',duration(s.n))
  id('pause').hidden=true
  html('pause',s.preview?'▶　播放示例':paused?'▶　继续回放':'Ⅱ　暂停回放')
- const currentRisks=!run||!m.valid?[]:s.remote?[
+ const currentRisks=!run?[]:s.remote&&m.valid?[
   ...(Array.isArray(m.activeAlerts)?m.activeAlerts:[]),
   ...s.events.filter(e=>e.alert&&e.at<=m.at&&e.at+e.len*100>m.at).map(e=>e.name)
- ]:Object.keys(s.active)
+ ]:[...Object.keys(s.active),...(m.yoloAlerts||[]).map(e=>e.name)]
  const frameRisks=[...new Set(currentRisks)]
  const frameAlert=id('frameAlert')
  frameAlert.hidden=!frameRisks.length
  frameAlert.dataset.level=m.level==='高风险'?'danger':'warning'
  html('frameAlert',frameRisks.length?'<span class="alertIcon" aria-hidden="true">!</span><div><strong>'+esc(frameRisks.join(' · '))+'</strong><small>'+(m.level==='高风险'?'高风险':'预警')+' · 请关注驾驶安全</small></div>':'')
  const evt=s.events.findLast(e=>e.alert&&!e.ack)
- html('level',chip(m.level||'未判定',m.valid&&m.level!=='正常'))
- if(evt)id('risk').dataset.alert=evt.metrics.level==='高风险'?'danger':'warning'
+ html('level',chip(m.level||'未判定',Boolean(m.level&&m.level!=='正常')))
+ if(evt)id('risk').dataset.alert=(evt.severity||evt.metrics.level)==='高风险'?'danger':'warning'
  else delete id('risk').dataset.alert
  html('risk','<div class="between"><b>'+(evt?'待确认 · '+esc(evt.name):'无待确认预警')+'</b>'+(evt?btn('确认已关注','ack'+s.events.indexOf(evt),'text-button'):'')+'</div><p class="muted">'+(evt?clock(evt.at)+'　'+esc(evt.reason):'请持续关注驾驶员状态。')+'</p>')
  html('tabs',['全部','预警记录','普通事件'].map((v,i)=>btn(v+' '+[s.events.length,a.alerts,s.events.length-a.alerts][i],'filter'+i,i===filter?'on':'')).join(''))
@@ -222,8 +227,8 @@ function analysis(t){
 }
 function reading(){
  const n=+id('seek').value,m=review.samples.findLast(x=>x.n<=n)
- const e=review.events.filter(e=>e.index<=n&&n<e.index+e.len)
- html('reading',m&&n-m.n<10?clock(m.at)+'　疲劳 '+m.f.toFixed(2)+'　分心 '+m.d.toFixed(2)+'　'+esc(e.map(x=>x.name).join('、')):'无有效采样')
+ const e=review.events.filter(e=>e.index<=n&&(e.endIndex==null?n<e.index+e.len:n<=e.endIndex))
+ html('reading',m&&n-m.n<10?clock(m.at)+'　疲劳 '+fixed(m.f)+'　分心 '+fixed(m.d)+'　'+esc(e.map(x=>x.name).join('、')):'无有效采样')
 }
 function updateAnalysis(){
  html('plot',chart(review,true));id('seek').max=Math.max(0,review.n-1);reading()
@@ -286,17 +291,17 @@ async function ask(q){
  try{plan=await intent(q,id('modelPlan').checked)}catch{if(scope!==generation)return;chat.push([q,'AI 解析接口不可用，请取消勾选后使用本地查询。']);return showChat()}
  if(scope!==generation||!id('chat'))return
  const past=tools.history(t.source).filter(x=>x.id<t.id),a=stats(t)
- const kind=[...types,'手机出现'].find(k=>q.includes(k))||(/闭眼/.test(q)?'持续闭眼':/视线/.test(q)?'视线离开':/电话/.test(q)?'手持电话':'')
+ const kind=[...types,'手机出现'].find(k=>q.includes(k))||(/闭眼/.test(q)?'持续闭眼':/视线/.test(q)?'视线离开':/手机/.test(q)?'手机使用':/电话/.test(q)?'手持电话':'')
  let answer
  if(/关闭|启动|确认|取消|停止|控制/.test(q))answer='助手仅能读取记录，不能控制监控和告警。'
  else if(plan==='compare'||/对比|比较|相比|比上/.test(q))answer=!t.preview&&past.length?tools.compare(t,past[0]):'没有可比较的同来源历史行程。演示预览不参与对比。'
  else if(plan==='history'||/上次|历史/.test(q))answer=past.length?tools.report(past[0]):'没有更早的同来源报告。'
  else if(plan==='report'||/报告|总结|概况|建议/.test(q))answer=tools.report(t)
- else if(!t.valid)answer='没有有效观测，暂时无法分析。'
+ else if(!(t.assessed??t.valid))answer='没有有效观测，暂时无法分析。'
  else if(kind||plan==='events'||/预警|告警|事件|原因|风险|危险/.test(q)){
   const events=tools.events(t,kind).filter(e=>kind||/事件/.test(q)||e.alert)
-  answer=(kind||'符合条件的记录')+'共 '+events.length+' 次，风险时长占比（全程）'+a.ratio+'。\n'+events.slice(/最近|最后/.test(q)?-1:-5).reverse().map(e=>clock(e.at)+' '+e.name+' '+e.len/10+' 秒 · '+e.reason+'，EAR '+e.metrics.ear.toFixed(2)+'，MAR '+e.metrics.mar.toFixed(2)+'，俯仰 '+e.metrics.pitch.toFixed(1)+'°').join('\n')
- }else if(plan==='metrics'||/疲劳|分心|指标|视线|EAR|MAR|PERCLOS|评分|状态/i.test(q))answer=t.last.valid?Object.entries(details(t.last)).map(([k,v])=>k+' '+v).join('，'):'最后一帧没有有效观测。'
+   answer=(kind||'符合条件的记录')+'共 '+events.length+' 次，风险时长占比（全程）'+a.ratio+'。\n'+events.slice(/最近|最后/.test(q)?-1:-5).reverse().map(e=>clock(e.at)+' '+e.name+' '+(e.len/10).toFixed(1)+' 秒 · '+e.reason+'，EAR '+fixed(e.metrics.ear)+'，MAR '+fixed(e.metrics.mar)+'，俯仰 '+fixed(e.metrics.pitch,1)).join('\n')
+  }else if(plan==='metrics'||/疲劳|分心|指标|视线|EAR|MAR|PERCLOS|评分|状态/i.test(q))answer=t.last.valid||t.last.yoloObserved?Object.entries(details(t.last)).map(([k,v])=>k+' '+v).join('，'):'最后一帧没有有效观测。'
  else if(plan==='duration'||/多久|时长|时间/.test(q))answer='有效监测 '+duration(t.valid)
  else answer='无法从记录确定。可以询问风险次数、预警原因、评分、上次对比或生成报告。'
  chat.push([q,t.source+(t.preview?'（演示预览）':'')+' · '+date(t.id)+'\n'+answer]);showChat()
@@ -323,7 +328,7 @@ document.onclick=e=>{
  }
 }
 
-id('docs').onclick=()=>modal('DMS 接口与数据来源','<p>演示为合成信号和驾驶室示意图。本机模式使用 MediaPipe 人脸关键点与启发式评分，可标出手机，不能据此确定驾驶员正在使用手机。仅供测试，不能替代车载预警。</p><p>本机与演示按 10 Hz 采样。PERCLOS 为最近最多 600 个有效样本中 EAR 低于闭眼阈值的比例。本机完成校准后使用睁眼与闭眼参考值的中点，默认阈值为 0.20。报告仅保存指标和事件，不保存视频。</p><h3>同源后端约定</h3><p>GET /api/dms/stream · 每 100 ms 拉取 JSON 快照，包含 frame（JPEG 数据地址）、points（像素坐标数组）、valid、ear、mar、pitch、yaw、roll、gaze、behavior、ms、fatigue、distraction、perclos（0–1）、level。</p><p>GET /api/dms/events?since=毫秒时间戳 · 返回事件数组，字段 id、at、name、reason、alert、duration（秒）、metrics（触发帧指标）。</p><p>POST /api/dms/events/:id/ack · 确认处置。服务不可用时不会切换到模拟数据。</p>')
+id('docs').onclick=()=>modal('DMS 接口与数据来源','<p>演示为合成信号和驾驶室示意图。本机摄像头同时运行 MediaPipe 人脸监测和 YOLOv8s 行为检测。手机使用、吸烟持续检出后独立预警或升级，风险报告保存对应关键帧。安全带是正向检出，未检出不会触发未系告警。仅供测试，不能替代车载预警。</p><p>本机与演示按 10 Hz 采样。PERCLOS 为最近最多 600 个有效样本中 EAR 低于闭眼阈值的比例。本机完成校准后使用睁眼与闭眼参考值的中点，默认阈值为 0.20。报告仅保存指标和事件，不保存视频。</p><h3>同源后端约定</h3><p>GET /api/dms/stream · 每 100 ms 拉取 JSON 快照，包含 frame（JPEG 数据地址）、points（像素坐标数组）、valid、ear、mar、pitch、yaw、roll、gaze、behavior、ms、fatigue、distraction、perclos（0–1）、level。</p><p>GET /api/dms/events?since=毫秒时间戳 · 返回事件数组，字段 id、at、name、reason、alert、duration（秒）、metrics（触发帧指标）。</p><p>POST /api/dms/events/:id/ack · 确认处置。服务不可用时不会切换到模拟数据。</p>')
 async function get(path,signal){
  const r=await fetch('/api/dms/'+path,{signal,cache:'no-store'})
  if(!r.ok)throw Error('DMS 接口不可用（'+r.status+'）')
@@ -352,6 +357,7 @@ async function remote(t,token){
 }
 function release(){
  clearTimeout(timer);serial++;stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null
+ yoloClient?.close();yoloClient=null
 }
 function stop(){
  silence();release();run=false;paused=false;source.disabled=false
@@ -367,11 +373,13 @@ async function begin(preview=false){
  const t=session(source.value,preview);t.remote=mode===2
  t.driverId=driver.id;t.driverName=driver.name;t.driverCode=driver.code
  t.personalized=mode===1&&!!driver.ref
+ const behaviorTracker=mode===1?createBehaviorTracker():null
  try{
   let first
   if(mode===1){
    stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});video.srcObject=stream
-   await Promise.all([video.play(),loadFace()])
+   await Promise.all([video.play(),loadFace(false)])
+   yoloClient=createYoloClient()
   }
   if(mode===2)first=await remote(t,token)
   if(token!==serial)return
@@ -385,17 +393,47 @@ async function begin(preview=false){
    try{
     if(!paused){
      if(mode===1&&stream.getVideoTracks()[0].readyState==='ended')throw Error('摄像头已断开')
-     const m=mode===0?demo(t.n):mode===1?camera(video,ctx,id('marks').checked):first||await remote(t,token)
+     const marks=id('marks').checked
+     const m=mode===0?demo(t.n):mode===1?camera(video,ctx,marks,false):first||await remote(t,token)
      first=null;if(serial!==token)return
      const count=t.events.length
-     measure(t,m,Date.now(),t.personalized?driver.ref:null)
-     const pending=t.events.filter((e,i)=>i>=count&&e.alert)
-     if(pending.length)alarmTone(m.level==='高风险'||pending.some(e=>e.metrics?.level==='高风险'))
-     if(pending.length){
+     const now=Date.now()
+     let fresh, yoloEvents=[], upgrades=[]
+     if(mode===1){
+      yoloClient.sample(video)
+      fresh=yoloClient.take()
+      const latest=yoloClient.latest
+      if(yoloClient.connection==='不可用')behaviorTracker.reset()
+      const result=behaviorTracker.update(latest?fresh:null,now,t.n)
+      yoloEvents=result.added;upgrades=result.upgraded
+      m.yoloObserved=Boolean(latest)
+      m.yoloAlerts=result.active.map(({name,severity})=>({name,severity}))
+      const labels=latest?.boxes.map(b=>b.en==='seatbelt'?'检测到安全带':b.cn)
+      m.behavior=latest?([...new Set(labels)].join('、')||'未检出行为'):(
+       yoloClient.connection==='已连接'?'等待 YOLO 结果':'YOLO '+yoloClient.connection
+      )
+      if(marks)drawYolo(ctx,latest)
+      t.events.push(...yoloEvents)
+     }
+     measure(t,m,now,t.personalized?driver.ref:null)
+     for(const e of [...yoloEvents,...upgrades]){
+      e.metrics={...m}
+      if(upgrades.includes(e)&&e.ack){e.warningAck=e.ack;delete e.ack}
+     }
+     const pending=t.events.slice(count).filter(e=>e.alert)
+     if(pending.length||upgrades.length)alarmTone(m.level==='高风险'||[...pending,...upgrades].some(e=>e.metrics?.level==='高风险'))
+     if(pending.some(e=>e.detector!=='YOLO')){
       try{
        const image=await snapshot(mode)
        if(serial!==token)return
-       for(const e of pending){e.image=image;e.imageAt=m.at}
+       for(const e of pending)if(e.detector!=='YOLO'){e.image=image;e.imageAt=m.at}
+      }catch{notice('风险事件已记录，但本次画面截图失败。')}
+     }
+     if(fresh&&(yoloEvents.length||upgrades.length)){
+      try{
+       const image=await yoloEvidence(fresh)
+       if(serial!==token)return
+       for(const e of [...yoloEvents,...upgrades]){e.image=image;e.imageAt=fresh.at}
       }catch{notice('风险事件已记录，但本次画面截图失败。')}
      }
      if(t.n%3===1)render()

@@ -26,17 +26,18 @@ function sums(t){
 export function aggregate(records,driverId,source){
  const weeks=new Map()
  for(const t of records){
-  if(!driverId||t.driverId!==driverId||t.source!==source||t.preview||!t.end||!(t.valid>0))continue
+  const assessed=t.assessed??t.valid
+  if(!driverId||t.driverId!==driverId||t.source!==source||t.preview||!t.end||!(assessed>0))continue
   const totals=sums(t)
   if(!totals)continue
   const k=monday(t.id)
-  const week=weeks.get(k)||{n:0,valid:0,f:0,d:0,estimated:false}
-  week.n++;week.valid+=t.valid;week.f+=totals.f;week.d+=totals.d
+  const week=weeks.get(k)||{n:0,valid:0,assessed:0,f:0,d:0,estimated:false}
+  week.n++;week.valid+=t.valid;week.assessed+=assessed;week.f+=totals.f;week.d+=totals.d
   if(!t.scoreSums)week.estimated=true
   weeks.set(k,week)
  }
  for(const w of weeks.values()){
-  w.f=100*w.f/w.valid;w.d=100*w.d/w.valid
+  w.f=w.valid?100*w.f/w.valid:null;w.d=100*w.d/w.assessed
  }
  return weeks
 }
@@ -49,7 +50,7 @@ export function weekly(root,records,driverId,trip,duration){
  function draw(){
   const w=weeks.get(active),prev=weeks.get(offset(active,-7))
   function score(k,label,cls){
-   const change=w&&prev?+(w[k]-prev[k]).toFixed(1):null
+   const change=Number.isFinite(w?.[k])&&Number.isFinite(prev?.[k])?+(w[k]-prev[k]).toFixed(1):null
    const text=change===null?'暂无对比':change===0?'与上周持平':(change>0?'↑ +':'↓ ')+change.toFixed(1)+' 分'
    return '<div class="weekScore"><b class="'+cls+'">● '+label+'</b><strong>'+num(w?.[k])+'</strong><small>上周 '+num(prev?.[k])+'</small><span class="chip '+(change>0?'warn':change<0?'safe':'')+'">'+text+'</span></div>'
   }
