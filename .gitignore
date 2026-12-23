@@ -1,0 +1,38 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.pyo
+.venv*/
+venv/
+.piptmp/
+.wheels/
+.pytest_cache/
+
+# ===== DSH / 编辑器临时目录 =====
+.dsh-office-*/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 大规模数据与训练产物（体积大，不进 git） =====
+数据集/
+训练/runs/
+训练/results/demo/
+训练/*.log
+runs/
+Ultralytics/
+
+# ===== 模型权重与缓存 =====
+*.pt
+*.pth
+*.onnx
+*.cache
+
+# ===== 归档 / 别人作业 / 参考资料 =====
+_archive/
+机器学习小组作业/
+参考资料/
+
+# ===== 本地环境记录 =====
+*.lnk
+~$*
