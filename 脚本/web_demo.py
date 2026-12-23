@@ -13,11 +13,13 @@
 """
 import json
 import os
+import re
 import sys
 import threading
 import concurrent.futures
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
@@ -243,18 +245,31 @@ class Handler(BaseHTTPRequestHandler):
             if n <= 0:
                 return self._send(400, b'{"error":"empty body"}')
             body = self.rfile.read(n)
-            tag = "unsorted"
+            q = {}
             if "?" in self.path:
                 for kv in self.path.split("?")[1].split("&"):
-                    if kv.startswith("tag="):
-                        tag = kv.split("=", 1)[1] or "unsorted"
-            d = os.path.join(CAPTURE_DIR, tag)
+                    if "=" in kv:
+                        k, v = kv.split("=", 1)
+                        q[k] = v
+            tag = unquote(q.get("tag", "")).strip() or "unsorted"
+            batch = unquote(q.get("batch", "")).strip()
+            if not batch:
+                batch = time.strftime("%Y%m%d_%H%M%S")
+            # 每次采集一个独立文件夹：数据集/webcam/<批次>_<tag>/{images,labels}
+            safe = lambda s: re.sub(r"[^\w\u4e00-\u9fa5.-]+", "_", s)[:48] or "x"
+            tag, batch = safe(tag), safe(batch)
+            task = os.path.join(CAPTURE_DIR, "%s_%s" % (batch, tag))
+            d = os.path.join(task, "images")
             os.makedirs(d, exist_ok=True)
+            os.makedirs(os.path.join(task, "labels"), exist_ok=True)
             fn = time.strftime("%H%M%S") + "_%03d.jpg" % (int(time.time() * 1000) % 1000)
             with open(os.path.join(d, fn), "wb") as f:
                 f.write(body)
-            print("[capture] tag=%s file=%s %d bytes" % (tag, fn, len(body)), flush=True)
-            return self._send(200, json.dumps({"ok": True, "tag": tag, "file": fn}).encode())
+            print("[capture] dir=%s file=%s %d bytes" % (os.path.basename(task), fn, len(body)), flush=True)
+            return self._send(200, json.dumps({
+                "ok": True, "tag": tag, "batch": batch, "file": fn,
+                "dir": os.path.relpath(d, BASE).replace("\\", "/"),
+            }, ensure_ascii=False).encode())
         except Exception as e:  # noqa: BLE001
             return self._send(500, json.dumps({"error": str(e)}).encode())
 

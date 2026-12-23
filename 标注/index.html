@@ -62,6 +62,8 @@
   <span class="pill">已标注 <b id="done">-</b> 张</span>
   <span class="pill" id="fname">-</span>
   <span class="grow"></span>
+  <button id="importBtn">导入图片</button>
+  <input type="file" id="fileInput" multiple accept="image/*" style="display:none">
   <button id="pred">模型预填</button>
   <button id="clear">清空（无目标）</button>
   <button class="primary" id="save">保存 (Ctrl+S)</button>
@@ -107,7 +109,7 @@ async function jget(u){ const r = await fetch(u); const d = await r.json();
 
 async function loadDataset(){
   DS = $("ds").value;
-  const d = await jget(`/api/list?ds=${DS}`);
+  const d = await jget(`/api/list?ds=${encodeURIComponent(DS)}`);
   META = {classes:d.classes, cn:d.cn, colors:d.colors};
   LIST = d.images; $("tot").textContent = LIST.length; $("done").textContent = d.labeled;
   $("fname").textContent = "已加载";
@@ -136,15 +138,15 @@ async function loadImg(){
   $("bar").firstElementChild.style.width = ((CUR + 1) / LIST.length * 100) + "%";
   const img = new Image();
   img.onload = () => { IMG = img; CW = img.naturalWidth; CH = img.naturalHeight; fit(); };
-  img.src = `/img?ds=${DS}&f=${encodeURIComponent(it.name)}&t=${Date.now()}`;
-  const d = await jget(`/api/labels?ds=${DS}&f=${encodeURIComponent(it.name)}`);
+  img.src = `/img?ds=${encodeURIComponent(DS)}&f=${encodeURIComponent(it.name)}&t=${Date.now()}`;
+  const d = await jget(`/api/labels?ds=${encodeURIComponent(DS)}&f=${encodeURIComponent(it.name)}`);
   BOXES = d.boxes || []; SEL = -1; CAND = []; DIRTY = false;
   if(BOXES.length) { renderBoxes(); draw(); }
   else {
     // 没标签：自动跑一次模型，失败不影响标注
     renderBoxes(); draw();
     try{
-      const p = await jget(`/api/predict?ds=${DS}&f=${encodeURIComponent(it.name)}`);
+      const p = await jget(`/api/predict?ds=${encodeURIComponent(DS)}&f=${encodeURIComponent(it.name)}`);
       CAND = p.boxes || []; CAND.forEach(b => b.cand = true);
       if(CAND.length){ draw(); msg("模型给出 " + CAND.length + " 个候选框，可点「采用候选」"); }
     }catch(e){}
@@ -301,7 +303,7 @@ async function save(andNext=false){
   if(!LIST.length) return;
   const f = LIST[CUR].name;
   try{
-    const r = await fetch(`/api/save?ds=${DS}&f=${encodeURIComponent(f)}`,{
+    const r = await fetch(`/api/save?ds=${encodeURIComponent(DS)}&f=${encodeURIComponent(f)}`,{
       method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({boxes: BOXES})
     });
@@ -330,7 +332,7 @@ $("pred").onclick = async () => {
   }
   $("pred").disabled = true;
   try{
-    const p = await jget(`/api/predict?ds=${DS}&f=${encodeURIComponent(LIST[CUR].name)}`);
+    const p = await jget(`/api/predict?ds=${encodeURIComponent(DS)}&f=${encodeURIComponent(LIST[CUR].name)}`);
     CAND = p.boxes || []; CAND.forEach(b => b.cand = true);
     if(!CAND.length) msg("模型未给出候选");
     else msg("候选 " + CAND.length + " 个，再点一次「模型预填」采用");
@@ -349,12 +351,45 @@ $("savenext").onclick = () => save(true);
 $("ds").onchange = loadDataset;
 window.addEventListener("resize", () => fit());
 
-async function boot(){
+async function refreshDatasets(cur){
   const d = await jget("/api/list?ds=webcam");
-  const sel = $("ds");
+  const sel = $("ds"); const keep = cur || sel.value;
+  sel.innerHTML = "";
   Object.entries(d.datasets).forEach(([k,v]) => {
     const o = document.createElement("option"); o.value = k; o.textContent = v + " · " + k; sel.appendChild(o);
   });
+  if([...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+let IMPORT_TASK = "";
+$("importBtn").onclick = () => {
+  const t = prompt("导入到哪个数据集？\n留空 = 新建一个按时间命名的任务", "");
+  if(t === null) return;
+  IMPORT_TASK = t.trim();
+  $("fileInput").value = "";
+  $("fileInput").click();
+};
+$("fileInput").onchange = async () => {
+  const files = Array.from($("fileInput").files || []);
+  if(!files.length) return;
+  let ok = 0, last = null;
+  for(let i = 0; i < files.length; i++){
+    const f = files[i];
+    msg(`导入中 ${i + 1}/${files.length}：${f.name}`);
+    try{
+      const r = await fetch(`/api/import?ds=${encodeURIComponent(IMPORT_TASK)}&f=${encodeURIComponent(f.name)}`,
+        {method:"POST", headers:{"Content-Type":"application/octet-stream"}, body:f});
+      const d = await r.json();
+      if(!r.ok || d.error) throw new Error(d.error || r.status);
+      ok++; last = d;
+    }catch(e){ msg("导入失败 " + f.name + "：" + e.message, false); }
+  }
+  await refreshDatasets(last ? last.ds : undefined);
+  if(last){ $("ds").value = last.ds; await loadDataset(); }
+  msg(`已导入 ${ok}/${files.length} 张` + (last ? " → " + last.dir : ""));
+};
+
+async function boot(){
+  await refreshDatasets();
   await loadDataset();
 }
 boot();

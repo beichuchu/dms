@@ -8,7 +8,7 @@
 启动：.venv_yolo\Scripts\python.exe 脚本\label_server.py
 打开：http://127.0.0.1:8010
 """
-import os, sys, json, time, threading
+import os, sys, json, time, threading, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -34,6 +34,32 @@ DATASETS = {
     },
 }
 
+def scan_datasets():
+    """固定数据集 + 自动发现的采集/导入任务目录。"""
+    out = dict(DATASETS)
+    roots = [
+        ("采集", os.path.join(BASE, "数据集", "采集"), "采集任务"),
+        ("标注", os.path.join(BASE, "数据集", "标注"), "标注任务"),
+        ("webcam", os.path.join(BASE, "数据集", "webcam"), "摄像头采集"),
+    ]
+    for prefix, root, label in roots:
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            task = os.path.join(root, name)
+            imgs = os.path.join(task, "images")
+            if os.path.isdir(imgs):
+                key = "%s:%s" % (prefix, name)
+                out[key] = {"label": "%s %s" % (label, name),
+                            "img_dir": imgs,
+                            "lbl_dir": os.path.join(task, "labels")}
+    return out
+
+
+def get_dataset(ds):
+    return scan_datasets().get(ds)
+
+
 MODEL = None
 _model_lock = threading.Lock()
 RUNNING = True
@@ -48,13 +74,16 @@ def _model():
 
 
 def list_images(ds):
-    d = DATASETS[ds]["img_dir"]
+    D = get_dataset(ds)
+    if not D:
+        return []
+    d = D["img_dir"]
     out = []
     if not os.path.isdir(d):
         return out
     for f in sorted(os.listdir(d)):
         if f.lower().endswith((".jpg", ".jpeg", ".png", ".bmp")):
-            lp = os.path.join(DATASETS[ds]["lbl_dir"], os.path.splitext(f)[0] + ".txt")
+            lp = os.path.join(D["lbl_dir"], os.path.splitext(f)[0] + ".txt")
             has = os.path.exists(lp)
             n = 0
             if has:
@@ -67,7 +96,10 @@ def list_images(ds):
 
 
 def read_labels(ds, f):
-    lp = os.path.join(DATASETS[ds]["lbl_dir"], os.path.splitext(f)[0] + ".txt")
+    D = get_dataset(ds)
+    if not D:
+        return []
+    lp = os.path.join(D["lbl_dir"], os.path.splitext(f)[0] + ".txt")
     boxes = []
     if os.path.exists(lp):
         for ln in open(lp, encoding="utf-8"):
@@ -81,7 +113,10 @@ def read_labels(ds, f):
 
 
 def write_labels(ds, f, boxes):
-    ld = DATASETS[ds]["lbl_dir"]
+    D = get_dataset(ds)
+    if not D:
+        return 0
+    ld = D["lbl_dir"]
     os.makedirs(ld, exist_ok=True)
     lines = []
     for b in boxes:
@@ -103,7 +138,10 @@ def write_labels(ds, f, boxes):
 def predict(ds, f):
     import cv2
     import numpy as np
-    p = os.path.join(DATASETS[ds]["img_dir"], f)
+    D = get_dataset(ds)
+    if not D:
+        return []
+    p = os.path.join(D["img_dir"], f)
     img = cv2.imdecode(np.fromfile(p, dtype=np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return []
@@ -145,30 +183,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, open(html, "rb").read(), "text/html; charset=utf-8")
             if u.path == "/api/list":
                 ds = q.get("ds", ["webcam"])[0]
-                if ds not in DATASETS:
+                if not get_dataset(ds):
                     return self._send(400, {"error": "bad dataset"})
                 imgs = list_images(ds)
                 return self._send(200, {"ds": ds, "total": len(imgs),
                                         "labeled": sum(1 for i in imgs if i["labeled"]),
                                         "images": imgs,
                                         "classes": CLASSES, "cn": CN, "colors": COLORS,
-                                        "datasets": {k: v["label"] for k, v in DATASETS.items()}})
+                                        "datasets": {k: v["label"] for k, v in scan_datasets().items()}})
             if u.path == "/api/labels":
                 ds = q.get("ds", ["webcam"])[0]
                 f = q.get("f", [""])[0]
-                if ds not in DATASETS or not f:
+                if not get_dataset(ds) or not f:
                     return self._send(400, {"error": "bad request"})
                 return self._send(200, {"boxes": read_labels(ds, f)})
             if u.path == "/api/predict":
                 ds = q.get("ds", ["webcam"])[0]
                 f = q.get("f", [""])[0]
-                if ds not in DATASETS or not f:
+                if not get_dataset(ds) or not f:
                     return self._send(400, {"error": "bad request"})
                 return self._send(200, {"boxes": predict(ds, f)})
             if u.path == "/img":
                 ds = q.get("ds", ["webcam"])[0]
                 f = q.get("f", [""])[0]
-                p = os.path.join(DATASETS[ds]["img_dir"], os.path.basename(f))
+                D = get_dataset(ds)
+                p = os.path.join(D["img_dir"], os.path.basename(f)) if D else ""
                 if not os.path.isfile(p):
                     return self._send(404, {"error": "not found"})
                 ext = os.path.splitext(p)[1].lower()
@@ -178,18 +217,49 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(500, {"error": "%s: %s" % (type(e).__name__, e)})
 
+    def _handle_import(self, q, raw):
+        """浏览器上传图片 → 数据集/标注/<任务>/{images,labels}。"""
+        if not raw:
+            return self._send(400, {"error": "empty image"})
+        name = (q.get("ds", [""])[0] or "").strip()
+        if not name:
+            name = "导入_" + time.strftime("%Y%m%d_%H%M%S")
+        if not re.fullmatch(r"[\w\u4e00-\u9fa5.\-]{1,60}", name) or ".." in name:
+            return self._send(400, {"error": "bad task name"})
+        fn = os.path.basename(q.get("f", ["image.jpg"])[0] or "image.jpg")
+        if not fn.lower().endswith((".jpg", ".jpeg", ".png", ".bmp")):
+            return self._send(400, {"error": "unsupported file type"})
+        root = os.path.join(BASE, "数据集", "标注", name)
+        img_dir = os.path.join(root, "images")
+        lbl_dir = os.path.join(root, "labels")
+        os.makedirs(img_dir, exist_ok=True)
+        os.makedirs(lbl_dir, exist_ok=True)
+        stem, ext = os.path.splitext(fn)
+        dst = os.path.join(img_dir, fn)
+        i = 1
+        while os.path.exists(dst):
+            dst = os.path.join(img_dir, "%s_%d%s" % (stem, i, ext))
+            i += 1
+        with open(dst, "wb") as fh:
+            fh.write(raw)
+        return self._send(200, {"ok": True, "ds": "标注:" + name,
+                                "file": os.path.basename(dst),
+                                "dir": os.path.relpath(img_dir, BASE).replace("\\", "/")})
+
     def do_POST(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
             n = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(n) if n else b""
+            if u.path == "/api/import":
+                return self._handle_import(q, raw)
             body = json.loads(raw.decode("utf-8")) if raw else {}
             if u.path == "/api/save":
                 ds = q.get("ds", ["webcam"])[0]
                 f = q.get("f", [body.get("name", "")])[0]
                 boxes = body.get("boxes", [])
-                if ds not in DATASETS or not f:
+                if not get_dataset(ds) or not f:
                     return self._send(400, {"error": "bad request"})
                 k = write_labels(ds, f, boxes)
                 return self._send(200, {"ok": True, "saved": k,
@@ -197,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/predict":
                 ds = q.get("ds", ["webcam"])[0]
                 f = q.get("f", [body.get("name", "")])[0]
-                if ds not in DATASETS or not f:
+                if not get_dataset(ds) or not f:
                     return self._send(400, {"error": "bad request"})
                 return self._send(200, {"boxes": predict(ds, f)})
             return self._send(404, {"error": "not found"})

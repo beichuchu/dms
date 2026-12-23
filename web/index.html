@@ -342,9 +342,14 @@ const _origStats = setStats;
 setStats = function(data, rtt){ if (data && data.ms !== undefined) fpsCount++; _origStats(data, rtt); };
 
 /* ---------- 采集样本（供后续域适配微调） ---------- */
+async function nowBatch(){
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
 async function captureFrames(tag, n){
   if (!running || mode !== "live") return;
   const oldBusy = busy;
+  const batch = nowBatch();
   setMsg("采集中…保持当前姿势不动（约 3 秒）", "var(--dim)");
   busy = true;                                  // 采集期间暂停推理，避免抢帧
   const blobs = [];
@@ -356,16 +361,16 @@ async function captureFrames(tag, n){
     if (b) blobs.push(b);
     await new Promise(r => setTimeout(r, 250));
   }
-  let ok = 0;
+  let ok = 0, savedDir = "";
   for (const b of blobs){
     try{
-      const r = await fetch("api/capture?tag=" + encodeURIComponent(tag), {method:"POST", body:b});
-      if (r.ok) ok++;
+      const r = await fetch(`api/capture?tag=${encodeURIComponent(tag)}&batch=${batch}`, {method:"POST", body:b});
+      if (r.ok){ ok++; try{ savedDir = (await r.json()).dir || savedDir; }catch(e){} }
     }catch(e){}
   }
   busy = oldBusy;
   if (!blobs.length) setMsg("采集失败：拿不到画面帧（摄像头没就绪？）", "var(--bad)");
-  else setMsg(`已采集 ${ok}/${blobs.length} 帧 → 数据集/webcam/${tag}`, "var(--ok)");
+  else setMsg(`已采集 ${ok}/${blobs.length} 帧 → ${savedDir || ("数据集/webcam/" + batch + "_" + tag + "/images")}`, "var(--ok)");
 }
 btnCap.onclick = () => captureFrames("neg", 10);
 
