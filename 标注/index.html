@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DMS 分心行为 · 重标注</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#171e2e; --panel2:#1e2739; --line:#2b3550;
+    --fg:#e6ebf5; --mut:#8f9bb3; --acc:#4f7cff; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);
+         border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:15px;margin:0 8px 0 0;font-weight:700;letter-spacing:.5px}
+  select,button{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);
+                border-radius:7px;padding:6px 10px;cursor:pointer}
+  button:hover,select:hover{border-color:#3f4d70;background:#243049}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.primary:hover{background:#3f6ae6}
+  button.ok{background:var(--ok);border-color:var(--ok);color:#06210f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .grow{flex:1}
+  .pill{background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+        padding:3px 10px;font-size:12px;color:var(--mut)}
+  .pill b{color:var(--fg)}
+  main{display:grid;grid-template-columns:1fr 300px;height:calc(100vh - 56px);}
+  #stage{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+         background:#0b0f17;}
+  canvas{image-rendering:auto;cursor:crosshair;max-width:100%;max-height:100%;}
+  #side{background:var(--panel);border-left:1px solid var(--line);padding:14px;overflow:auto}
+  #side h3{font-size:12px;color:var(--mut);margin:16px 0 8px;font-weight:600;letter-spacing:.6px}
+  #side h3:first-child{margin-top:0}
+  .cls{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;cursor:pointer;
+       border:1px solid transparent;margin-bottom:4px}
+  .cls:hover{background:var(--panel2)}
+  .cls.sel{background:#243049;border-color:#3f4d70}
+  .dot{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+  .cls .k{font-size:11px;color:var(--mut);margin-left:auto}
+  .cls .n{font-size:11px;color:var(--mut)}
+  #boxes .row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;
+              background:var(--panel2);margin-bottom:4px;font-size:12px;cursor:pointer}
+  #boxes .row.sel{outline:1px solid var(--acc)}
+  #boxes .row .x{margin-left:auto;color:var(--bad);padding:0 4px}
+  .hint{color:var(--mut);font-size:12px;line-height:1.7}
+  .hint kbd{background:#243049;border:1px solid var(--line);border-radius:4px;padding:0 5px;
+            font:11px/1.6 Consolas,monospace}
+  #msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#23304a;
+       border:1px solid #3b4b6e;padding:8px 14px;border-radius:9px;display:none;z-index:20}
+  #bar{height:3px;background:#101826;width:100%;position:absolute;left:0;top:0}
+  #bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+</style>
+</head>
+<body>
+<header>
+  <h1>DMS 重标注</h1>
+  <select id="ds"></select>
+  <button id="prev">← 上一张</button>
+  <button id="next">下一张 →</button>
+  <span class="pill">第 <b id="idx">-</b> / <b id="tot">-</b> 张</span>
+  <span class="pill">已标注 <b id="done">-</b> 张</span>
+  <span class="pill" id="fname">-</span>
+  <span class="grow"></span>
+  <button id="pred">模型预填</button>
+  <button id="clear">清空（无目标）</button>
+  <button class="primary" id="save">保存 (Ctrl+S)</button>
+  <button class="ok" id="savenext">保存并下一张 (Enter)</button>
+</header>
+<main>
+  <div id="stage">
+    <div id="bar"><i></i></div>
+    <canvas id="cv"></canvas>
+  </div>
+  <aside id="side">
+    <h3>类别（选中框后按数字键改类）</h3>
+    <div id="classes"></div>
+    <h3>本图框（<span id="nbox">0</span>）</h3>
+    <div id="boxes"></div>
+    <h3>操作</h3>
+    <div class="hint">
+      空白处拖拽 = 新建框<br>
+      点框 = 选中；拖框内 = 移动；拖角 = 缩放<br>
+      <kbd>Del</kbd> 删除选中框<br>
+      <kbd>1</kbd>~<kbd>5</kbd> 改/设类别<br>
+      <kbd>←</kbd> <kbd>→</kbd> 换图<br>
+      <kbd>Ctrl+S</kbd> 保存，<kbd>Enter</kbd> 保存并下一张<br>
+      <span style="color:var(--warn)">虚线框</span> = 模型候选，点「采用候选」后才可编辑
+    </div>
+  </aside>
+</main>
+<div id="msg"></div>
+<script>
+const $ = id => document.getElementById(id);
+let DS = "webcam", LIST = [], CUR = 0, BOXES = [], CAND = [], SEL = -1, NEWCLS = 0;
+let IMG = null, CW = 0, CH = 0, SCALE = 1, OFFX = 0, OFFY = 0, DRAG = null, DIRTY = false;
+let META = {classes: [], cn: {}, colors: {}};
+const cv = $("cv");
+
+function msg(t, ok = true){
+  const el = $("msg"); el.textContent = t;
+  el.style.display = "block"; el.style.borderColor = ok ? "#3b4f7a" : "#7a3b3b";
+  clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", 1600);
+}
+async function jget(u){ const r = await fetch(u); const d = await r.json();
+  if(!r.ok || d.error) throw new Error(d.error || r.status); return d; }
+
+async function loadDataset(){
+  DS = $("ds").value;
+  const d = await jget(`/api/list?ds=${DS}`);
+  META = {classes:d.classes, cn:d.cn, colors:d.colors};
+  LIST = d.images; $("tot").textContent = LIST.length; $("done").textContent = d.labeled;
+  $("fname").textContent = "已加载";
+  renderClasses();
+  CUR = LIST.findIndex(x => !x.labeled);
+  if(CUR < 0) CUR = 0;
+  await loadImg();
+}
+function renderClasses(){
+  const box = $("classes"); box.innerHTML = "";
+  META.classes.forEach((c,i) => {
+    const el = document.createElement("div");
+    el.className = "cls" + (i === NEWCLS ? " sel" : "");
+    el.innerHTML = `<span class="dot" style="background:${META.colors[c]}"></span>
+      <span>${c} · ${META.cn[c] || c}</span><span class="k">${i+1}</span>`;
+    el.onclick = () => { NEWCLS = i; renderClasses();
+      if(SEL >= 0 && BOXES[SEL]){ BOXES[SEL].cls = i; DIRTY = true; draw(); renderBoxes(); } };
+    box.appendChild(el);
+  });
+}
+
+async function loadImg(){
+  if(!LIST.length) return;
+  const it = LIST[CUR];
+  $("idx").textContent = CUR + 1; $("fname").textContent = it.name;
+  $("bar").firstElementChild.style.width = ((CUR + 1) / LIST.length * 100) + "%";
+  const img = new Image();
+  img.onload = () => { IMG = img; CW = img.naturalWidth; CH = img.naturalHeight; fit(); };
+  img.src = `/img?ds=${DS}&f=${encodeURIComponent(it.name)}&t=${Date.now()}`;
+  const d = await jget(`/api/labels?ds=${DS}&f=${encodeURIComponent(it.name)}`);
+  BOXES = d.boxes || []; SEL = -1; CAND = []; DIRTY = false;
+  if(BOXES.length) { renderBoxes(); draw(); }
+  else {
+    // 没标签：自动跑一次模型，失败不影响标注
+    renderBoxes(); draw();
+    try{
+      const p = await jget(`/api/predict?ds=${DS}&f=${encodeURIComponent(it.name)}`);
+      CAND = p.boxes || []; CAND.forEach(b => b.cand = true);
+      if(CAND.length){ draw(); msg("模型给出 " + CAND.length + " 个候选框，可点「采用候选」"); }
+    }catch(e){}
+  }
+}
+function fit(){
+  const st = $("stage"), pad = 24;
+  const aw = st.clientWidth - pad*2, ah = st.clientHeight - pad*2;
+  SCALE = Math.min(aw / CW, ah / CH, 2);
+  cv.width = Math.round(CW * SCALE); cv.height = Math.round(CH * SCALE);
+  OFFX = 0; OFFY = 0;
+  draw();
+}
+function toImg(ev){
+  const r = cv.getBoundingClientRect();
+  const sx = cv.width / r.width, sy = cv.height / r.height;
+  return { x: (ev.clientX - r.left) * sx / cv.width,
+           y: (ev.clientY - r.top)  * sy / cv.height };
+}
+function draw(){
+  const g = cv.getContext("2d");
+  g.clearRect(0,0,cv.width,cv.height);
+  if(IMG) g.drawImage(IMG, 0, 0, cv.width, cv.height);
+  const W = cv.width, H = cv.height;
+  const paint = (b, dashed) => {
+    const x = b.x*W, y = b.y*H, w = b.w*W, h = b.h*H;
+    const c = META.colors[META.classes[b.cls]] || "#888";
+    g.lineWidth = 2.5; g.strokeStyle = c;
+    g.setLineDash(dashed ? [7,5] : []);
+    g.strokeRect(x, y, w, h);
+    g.setLineDash([]);
+    const lab = (META.cn[META.classes[b.cls]] || META.classes[b.cls]) +
+                (b.conf ? " " + b.conf.toFixed(2) : "");
+    g.font = "600 13px 'Microsoft YaHei',sans-serif";
+    const tw = g.measureText(lab).width + 10;
+    g.fillStyle = c; g.fillRect(x, Math.max(0, y - 20), tw, 20);
+    g.fillStyle = "#fff"; g.fillText(lab, x + 5, Math.max(14, y - 5));
+  };
+  CAND.forEach(b => paint(b, true));
+  BOXES.forEach((b,i) => {
+    paint(b, false);
+    if(i === SEL){
+      const x = b.x*W, y = b.y*H, w = b.w*W, h = b.h*H;
+      g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.setLineDash([4,4]);
+      g.strokeRect(x, y, w, h); g.setLineDash([]);
+      [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([hx,hy]) => {
+        g.fillStyle = "#fff"; g.fillRect(hx-4, hy-4, 8, 8);
+      });
+    }
+  });
+}
+function renderBoxes(){
+  const box = $("boxes"); $("nbox").textContent = BOXES.length;
+  box.innerHTML = "";
+  BOXES.forEach((b,i) => {
+    const el = document.createElement("div");
+    el.className = "row" + (i === SEL ? " sel" : "");
+    el.innerHTML = `<span class="dot" style="background:${META.colors[META.classes[b.cls]]}"></span>
+      <span>${META.cn[META.classes[b.cls]] || META.classes[b.cls]}</span>
+      <span class="n">${(b.w*100).toFixed(0)}%×${(b.h*100).toFixed(0)}%</span>
+      <span class="x">✕</span>`;
+    el.onclick = (e) => {
+      if(e.target.classList.contains("x")){ BOXES.splice(i,1); SEL = -1; DIRTY = true; }
+      else SEL = i;
+      renderBoxes(); draw();
+    };
+    box.appendChild(el);
+  });
+}
+let dirtyTimer = null;
+function markDirty(){ DIRTY = true; }
+
+/* -------- 鼠标：新建 / 选中 / 移动 / 缩放 -------- */
+function hitHandle(b, p){ // 返回 corner 索引或 -1
+  const t = 0.02;
+  const pts = [[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]];
+  for(let i=0;i<4;i++) if(Math.hypot(p.x-pts[i][0], p.y-pts[i][1]) < t) return i;
+  return -1;
+}
+function inside(b,p){ return p.x>=b.x && p.x<=b.x+b.w && p.y>=b.y && p.y<=b.y+b.h; }
+
+cv.addEventListener("mousedown", ev => {
+  if(!IMG) return;
+  const p = toImg(ev);
+  // 先看是否点中已选框的角
+  if(SEL >= 0){
+    const h = hitHandle(BOXES[SEL], p);
+    if(h >= 0){ DRAG = {mode:"resize", h, start:p, b:{...BOXES[SEL]}}; return; }
+  }
+  // 从后往前找点中的框
+  let hit = -1;
+  for(let i = BOXES.length - 1; i >= 0; i--) if(inside(BOXES[i], p)){ hit = i; break; }
+  if(hit >= 0){
+    SEL = hit; renderBoxes(); draw();
+    DRAG = {mode:"move", start:p, b:{...BOXES[SEL]}};
+    return;
+  }
+  SEL = -1; renderBoxes();
+  DRAG = {mode:"new", start:p, b:{x:p.x, y:p.y, w:0, h:0, cls:NEWCLS}};
+  BOXES.push(DRAG.b); SEL = BOXES.length - 1;
+});
+window.addEventListener("mousemove", ev => {
+  if(!DRAG) return;
+  const p = toImg(ev);
+  const b = DRAG.b;
+  if(DRAG.mode === "new"){
+    const x1 = Math.min(DRAG.start.x, p.x), y1 = Math.min(DRAG.start.y, p.y);
+    const x2 = Math.max(DRAG.start.x, p.x), y2 = Math.max(DRAG.start.y, p.y);
+    b.x = Math.max(0,x1); b.y = Math.max(0,y1);
+    b.w = Math.min(1,x2)-b.x; b.h = Math.min(1,y2)-b.y;
+  } else if(DRAG.mode === "move"){
+    const dx = p.x - DRAG.start.x, dy = p.y - DRAG.start.y;
+    b.x = Math.min(1-b.w, Math.max(0, DRAG.b.x + dx));
+    b.y = Math.min(1-b.h, Math.max(0, DRAG.b.y + dy));
+  } else if(DRAG.mode === "resize"){
+    const s = DRAG.b;
+    let x1 = s.x, y1 = s.y, x2 = s.x + s.w, y2 = s.y + s.h;
+    if(DRAG.h === 0 || DRAG.h === 2) x1 = p.x;
+    if(DRAG.h === 1 || DRAG.h === 3) x2 = p.x;
+    if(DRAG.h === 0 || DRAG.h === 1) y1 = p.y;
+    if(DRAG.h === 2 || DRAG.h === 3) y2 = p.y;
+    b.x = Math.max(0, Math.min(x1,x2)); b.y = Math.max(0, Math.min(y1,y2));
+    b.w = Math.max(0.005, Math.abs(x2-x1) ); b.h = Math.max(0.005, Math.abs(y2-y1));
+  }
+  draw();
+});
+window.addEventListener("mouseup", ev => {
+  if(!DRAG) return;
+  if(DRAG.mode === "new"){
+    if(DRAG.b.w < 0.005 || DRAG.b.h < 0.005){ BOXES.splice(SEL,1); SEL = -1; }
+  }
+  DRAG = null; markDirty(); renderBoxes(); draw();
+});
+
+/* -------- 键盘 -------- */
+window.addEventListener("keydown", ev => {
+  if(ev.ctrlKey && ev.key.toLowerCase() === "s"){ ev.preventDefault(); save(); return; }
+  if(ev.key === "Enter"){ ev.preventDefault(); save(true); return; }
+  if(ev.key === "Delete" || ev.key === "Backspace"){ ev.preventDefault();
+    if(SEL >= 0){ BOXES.splice(SEL,1); SEL = -1; markDirty(); renderBoxes(); draw(); } return; }
+  if(ev.key >= "1" && ev.key <= "5"){
+    const i = +ev.key - 1;
+    if(i < META.classes.length){
+      NEWCLS = i; renderClasses();
+      if(SEL >= 0 && BOXES[SEL]){ BOXES[SEL].cls = i; markDirty(); renderBoxes(); draw(); }
+    }
+    return;
+  }
+  if(ev.key === "ArrowLeft"){ goto(-1); }
+  if(ev.key === "ArrowRight"){ goto(1); }
+});
+
+async function save(andNext=false){
+  if(!LIST.length) return;
+  const f = LIST[CUR].name;
+  try{
+    const r = await fetch(`/api/save?ds=${DS}&f=${encodeURIComponent(f)}`,{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({boxes: BOXES})
+    });
+    const d = await r.json();
+    if(!r.ok || d.error) throw new Error(d.error || r.status);
+    DIRTY = false;
+    LIST[CUR].labeled = true; LIST[CUR].n = BOXES.length;
+    $("done").textContent = LIST.filter(x => x.labeled).length;
+    msg("已保存 " + d.file + "（" + d.saved + " 个框）");
+    if(andNext) goto(1);
+  }catch(e){ msg("保存失败：" + e.message, false); }
+}
+async function goto(d){
+  if(DIRTY){ if(!confirm("当前有未保存修改，继续？")) return; }
+  CUR = Math.min(LIST.length-1, Math.max(0, CUR + d));
+  await loadImg();
+}
+/* 候选框 -> 可编辑 */
+$("pred").onclick = async () => {
+  if(!LIST.length) return;
+  if(CAND.length){
+    BOXES = BOXES.concat(CAND); CAND = [];
+    SEL = BOXES.length - 1; markDirty();
+    renderBoxes(); draw(); msg("已采用候选框，可直接修改");
+    return;
+  }
+  $("pred").disabled = true;
+  try{
+    const p = await jget(`/api/predict?ds=${DS}&f=${encodeURIComponent(LIST[CUR].name)}`);
+    CAND = p.boxes || []; CAND.forEach(b => b.cand = true);
+    if(!CAND.length) msg("模型未给出候选");
+    else msg("候选 " + CAND.length + " 个，再点一次「模型预填」采用");
+    draw();
+  }finally{ $("pred").disabled = false; }
+};
+$("clear").onclick = () => {
+  if(!LIST.length) return;
+  BOXES = []; CAND = []; SEL = -1; markDirty(); renderBoxes(); draw();
+  msg("已清空，保存后即为「无目标」负样本");
+};
+$("prev").onclick = () => goto(-1);
+$("next").onclick = () => goto(1);
+$("save").onclick = () => save(false);
+$("savenext").onclick = () => save(true);
+$("ds").onchange = loadDataset;
+window.addEventListener("resize", () => fit());
+
+async function boot(){
+  const d = await jget("/api/list?ds=webcam");
+  const sel = $("ds");
+  Object.entries(d.datasets).forEach(([k,v]) => {
+    const o = document.createElement("option"); o.value = k; o.textContent = v + " · " + k; sel.appendChild(o);
+  });
+  await loadDataset();
+}
+boot();
+</script>
+</body>
+</html>
