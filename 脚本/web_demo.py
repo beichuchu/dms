@@ -67,9 +67,9 @@ HOST = "127.0.0.1"
 WEB_DIR = os.path.join(BASE, "web")
 
 WEIGHTS = {
-    "baseline": ("基线 CIoU（0.872）", os.path.join(BASE, "训练", "runs", "v8s_120", "weights", "best.pt")),
-    "wiou": ("改进三 WIoU v3（0.857）", os.path.join(BASE, "训练", "runs", "wiou_v3", "weights", "best.pt")),
-    "inc": ("增量微调（域内 0.860）", os.path.join(BASE, "训练", "runs", "v8s_inc", "weights", "best.pt")),
+    "baseline": ("基线 CIoU（0.872）", os.path.join(BASE, "weights", "baseline_yolov8s.pt")),
+    "wiou": ("改进三 WIoU v3（0.857）", os.path.join(BASE, "weights", "wiou_yolov8s.pt")),
+    "inc": ("增量微调（域内 0.860）", os.path.join(BASE, "weights", "inc_yolov8s.pt")),
 }
 NAMES_CN = {
     "smoking": "吸烟", "drinking": "喝水", "phone": "玩手机",

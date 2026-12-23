@@ -12,7 +12,7 @@ import os, sys, json, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 
 CLASSES = ["smoking", "drinking", "phone", "hands_off", "seatbelt"]
@@ -43,7 +43,7 @@ def _model():
     global MODEL
     if MODEL is None:
         from ultralytics import YOLO
-        MODEL = YOLO(os.path.join(BASE, "训练", "runs", "v8s_120", "weights", "best.pt"))
+        MODEL = YOLO(os.path.join(BASE, "weights", "inc_yolov8s.pt"))
     return MODEL
 
 

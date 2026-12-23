@@ -5,9 +5,10 @@ import glob
 import os
 from collections import Counter
 
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOTS = [
-    r"D:\重大\机器学习\anywaylabs-synthetic-driver-monitoring-detection_yolo_ready",
-    r"D:\重大\机器学习\Reckless driver detection_yolo_ready",
+    os.path.join(BASE, "anywaylabs-synthetic-driver-monitoring-detection_yolo_ready"),
+    os.path.join(BASE, "Reckless driver detection_yolo_ready"),
 ]
 IMG_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 

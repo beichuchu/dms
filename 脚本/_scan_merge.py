@@ -4,8 +4,9 @@ import glob
 import os
 from collections import Counter
 
-RECKLESS = r"D:\重大\机器学习\Reckless driver detection_yolo_ready\reckless_driver_detection"
-SYNTH = r"D:\重大\机器学习\anywaylabs-synthetic-driver-monitoring-detection_yolo_ready\synthetic_driver_monitoring"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RECKLESS = os.path.join(BASE, "Reckless driver detection_yolo_ready", "reckless_driver_detection")
+SYNTH = os.path.join(BASE, "anywaylabs-synthetic-driver-monitoring-detection_yolo_ready", "synthetic_driver_monitoring")
 
 # 原类别 -> 新类别（None 表示丢弃）
 MAP_R = {0: "smoking", 1: "drinking", 2: "eating", 3: "hands_off",

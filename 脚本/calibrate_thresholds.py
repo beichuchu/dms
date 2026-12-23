@@ -45,7 +45,7 @@ mpp.ThreadPool = _SerialPool
 
 from ultralytics import YOLO  # noqa: E402
 
-WEIGHTS = os.path.join(BASE, "训练", "runs", "v8s_120", "weights", "best.pt")
+WEIGHTS = os.path.join(BASE, "weights", "baseline_yolov8s.pt")
 SPLIT_DIR = os.path.join(BASE, "数据集", "5类合并")
 NAMES = ["smoking", "drinking", "phone", "hands_off", "seatbelt"]
 NAMES_CN = {"smoking": "吸烟", "drinking": "喝水", "phone": "玩手机",

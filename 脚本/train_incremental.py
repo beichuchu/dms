@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """在「原 5 类数据 + 新标注 webcam 帧」上做增量微调（从现有 best.pt 继续，不从零训）。"""
 import os
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 必须在导入 ultralytics 之前打补丁（本机禁止进程间管道，multiprocessing 会 EPERM）
 import multiprocessing.pool as mpp
@@ -41,7 +41,7 @@ mpp.ThreadPool = _SerialPool
 os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 from ultralytics import YOLO
 
-model = YOLO(os.path.join(BASE, "训练", "runs", "v8s_120", "weights", "best.pt"))
+model = YOLO(os.path.join(BASE, "weights", "baseline_yolov8s.pt"))
 model.train(
     data=os.path.join(BASE, "数据集", "增量数据", "dataset.yaml"),
     epochs=12,

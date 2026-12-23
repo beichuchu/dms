@@ -42,13 +42,14 @@ class _SerialPool:
 
 mpp.ThreadPool = _SerialPool
 
-os.environ.setdefault("YOLO_CONFIG_DIR", r"D:\重大\机器学习\Ultralytics")
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 
 from ultralytics import YOLO  # noqa: E402
 
-DATA = r"D:\重大\机器学习\数据集\5类合并\data.yaml"
-WEIGHT = r"D:\长大\竞赛\智能制造\example\model\yolov8s.pt"
-PROJ = r"D:\重大\机器学习\训练\runs"
+DATA = os.path.join(BASE, "数据集", "5类合并", "data.yaml")
+WEIGHT = "yolov8s.pt"
+PROJ = os.path.join(BASE, "训练", "runs")
 
 EPOCHS = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 NAME = sys.argv[2] if len(sys.argv) > 2 else "smoke"

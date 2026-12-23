@@ -14,7 +14,7 @@ import random
 import cv2
 import numpy as np
 
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(BASE, "数据集", "5类合并")
 BG_DIR = os.path.join(BASE, "数据集", "webcam", "neg")
 OUT = os.path.join(BASE, "数据集", "手机合成2")

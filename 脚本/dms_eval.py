@@ -3,7 +3,7 @@
 
 用法（训练结束后）：
   .venv_yolo\Scripts\python.exe dms_eval.py
-  .venv_yolo\Scripts\python.exe dms_eval.py --weights runs\v8s_120\weights\best.pt --split val
+  .venv_yolo\Scripts\python.exe dms_eval.py --weights weights\baseline_yolov8s.pt --split val
   .venv_yolo\Scripts\python.exe dms_eval.py --fast      # 只取 100 张图快速自检
 
 输出：
@@ -62,15 +62,16 @@ class _SerialPool:  # 当前环境禁止进程管道，串行化
 
 mpp.ThreadPool = _SerialPool
 
-os.environ.setdefault("YOLO_CONFIG_DIR", r"D:\重大\机器学习\Ultralytics")
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 from ultralytics import YOLO  # noqa: E402
 
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(BASE, "数据集", "5类合并", "data.yaml")
-DEFAULT_W = os.path.join(BASE, "runs", "v8s_120", "weights", "best.pt")
+DEFAULT_W = os.path.join(BASE, "weights", "baseline_yolov8s.pt")
 
 
 def parse_args():

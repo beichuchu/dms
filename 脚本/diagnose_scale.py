@@ -13,8 +13,8 @@ import os
 import cv2
 import numpy as np
 
-BASE = r"D:\重大\机器学习"
-W = os.path.join(BASE, "训练", "runs", "v8s_120", "weights", "best.pt")
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+W = os.path.join(BASE, "weights", "baseline_yolov8s.pt")
 FRAMES = sorted(glob.glob(os.path.join(BASE, "数据集", "webcam", "neg", "*.jpg")))
 NAMES = {0: "吸烟", 1: "喝水", 2: "玩手机", 3: "双手离盘", 4: "安全带"}
 

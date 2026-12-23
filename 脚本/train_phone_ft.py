@@ -43,14 +43,15 @@ class _SerialPool:
 
 mpp.ThreadPool = _SerialPool
 
-os.environ.setdefault("YOLO_CONFIG_DIR", r"D:\重大\机器学习\Ultralytics")
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 from ultralytics import YOLO  # noqa: E402
 
-BASE_W = r"D:\重大\机器学习\训练\runs\v8s_120\weights\best.pt"
-DATA = r"D:\重大\机器学习\数据集\手机合成\dataset.yaml"
-PROJ = r"D:\重大\机器学习\训练\runs"
+BASE_W = os.path.join(BASE, "weights", "baseline_yolov8s.pt")
+DATA = os.path.join(BASE, "数据集", "手机合成", "dataset.yaml")
+PROJ = os.path.join(BASE, "训练", "runs")
 
 EPOCHS = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 NAME = sys.argv[2] if len(sys.argv) > 2 else "v8s_ft_phone"

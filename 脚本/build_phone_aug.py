@@ -3,7 +3,7 @@
 手机类域适配：把训练集里真实的手机抠图，贴到你这批摄像头背景上，
 合成“手机贴脸 / 手机怼镜头”这两种训练集里没有的姿态。
 
-产物：D:\重大\机器学习\数据集\手机合成\{images,labels}\train + dataset.yaml
+产物：<项目根>/数据集/手机合成/{images,labels}/train + dataset.yaml
 用法：python 脚本\build_phone_aug.py [--n 600] [--neg 200]
 """
 import argparse
@@ -30,7 +30,7 @@ def imwrite_u(path, img, quality=92):
         buf.tofile(path)
     return ok
 
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(BASE, "数据集", "5类合并")
 BG_DIR = os.path.join(BASE, "数据集", "webcam", "neg")
 OUT = os.path.join(BASE, "数据集", "手机合成")

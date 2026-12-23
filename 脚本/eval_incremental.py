@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """评估增量模型：原 val 1050 张 + 域内留出 10 张"""
 import os, sys
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import multiprocessing.pool as mpp
 class _S:
     def __init__(self,*a,**k): pass
@@ -17,7 +17,7 @@ mpp.ThreadPool = _S
 os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 from ultralytics import YOLO
 
-weights = sys.argv[1] if len(sys.argv) > 1 else os.path.join(BASE, "训练", "runs", "v8s_inc", "weights", "best.pt")
+weights = sys.argv[1] if len(sys.argv) > 1 else os.path.join(BASE, "weights", "inc_yolov8s.pt")
 m = YOLO(weights)
 
 # 1) 原 val

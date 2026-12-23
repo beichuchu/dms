@@ -1,7 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
 """把新标注的 webcam 帧并进训练集（70 训练×3 重复 + 10 张留作域内验证）"""
 import os, shutil, random
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_IMG = os.path.join(BASE, "数据集", "webcam", "neg")
 SRC_LBL = os.path.join(BASE, "数据集", "webcam", "labels")
 DST = os.path.join(BASE, "数据集", "增量数据")

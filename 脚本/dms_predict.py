@@ -23,10 +23,10 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-BASE = r"D:\重大\机器学习"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("YOLO_CONFIG_DIR", os.path.join(BASE, "Ultralytics"))
 DATA = os.path.join(BASE, "数据集", "5类合并", "data.yaml")
-DEFAULT_W = os.path.join(BASE, "runs", "v8s_120", "weights", "best.pt")
+DEFAULT_W = os.path.join(BASE, "weights", "baseline_yolov8s.pt")
 OUT_DIR = os.path.join(BASE, "runs", "demo")
 
 COLORS = [(56, 56, 255), (151, 157, 255), (31, 112, 255), (29, 178, 255), (49, 210, 207)]

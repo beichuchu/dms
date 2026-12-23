@@ -22,9 +22,10 @@ import random
 import shutil
 from collections import Counter
 
-RECKLESS = r"D:\重大\机器学习\Reckless driver detection_yolo_ready\reckless_driver_detection"
-SYNTH = r"D:\重大\机器学习\anywaylabs-synthetic-driver-monitoring-detection_yolo_ready\synthetic_driver_monitoring"
-OUT = r"D:\重大\机器学习\数据集\5类合并"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RECKLESS = os.path.join(BASE, "Reckless driver detection_yolo_ready", "reckless_driver_detection")
+SYNTH = os.path.join(BASE, "anywaylabs-synthetic-driver-monitoring-detection_yolo_ready", "synthetic_driver_monitoring")
+OUT = os.path.join(BASE, "数据集", "5类合并")
 
 NAMES = ["smoking", "drinking", "phone", "hands_off", "seatbelt"]
 MAP_R = {0: 0, 1: 1, 3: 3, 5: 2, 6: 4}
