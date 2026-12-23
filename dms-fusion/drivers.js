@@ -149,5 +149,5 @@ export function driverUI({id,html,esc,btn,modal,notice,activate,current,busy,rem
    }
   }
  }
- return {manage,confirm,exit,action}
+ return {manage,confirm,exit,action,list:()=>profiles.map(({id,name,code})=>({id,name,code}))}
 }

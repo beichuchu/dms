@@ -3,6 +3,7 @@ import {intent} from './intent.js'
 import {driverUI} from './drivers.js'
 import {weekly} from './weekly.js'
 import {createBehaviorTracker,createYoloClient,drawYolo,yoloEvidence} from './yolo.js'
+import {reportDocument,reportFilename} from './report-export.js'
 const $=q=>document.querySelector(q),id=k=>$('#'+k),html=(k,v)=>{if(id(k)&&id(k).innerHTML!==v)id(k).innerHTML=v}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const clock=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false}),date=t=>new Date(t).toLocaleDateString('zh-CN')+' '+clock(t)
@@ -48,6 +49,7 @@ id('stage').insertAdjacentHTML('afterbegin','<div id="cameraWaiting">摄像头�
 const names={live:'实时监控',analysis:'风险分析',drivers:'驾驶员管理',reports:'驾驶报告',agent:'AI 安全助手'}
 $('nav').innerHTML=Object.entries(names).map(([key,name],i)=>'<a class="nav-item" title="'+name+'" href="#'+key+'"><span class="nav-icon">'+['◉','⌁','♙','▤','✧'][i]+'</span>'+name+'</a>').join('')
 let driver=null,archive=[],generation=0
+let reportDriverId='',reportDate='',reportTripId=null
 const previewData=structuredClone(s)
 function activate(p){
  const changed=driver?.id!==p?.id
@@ -55,6 +57,7 @@ function activate(p){
  historyList=p?archive.filter(t=>t.driverId===p.id):[]
  if(changed){
   chat=[];review=selected=null;filter=0
+  if(page==='drivers'){reportDriverId=p?String(p.id):'';reportDate='';reportTripId=null}
   for(const key of ['agent','reports','analysis','content'])html(key,'')
   s=historyList[0]||structuredClone(previewData)
   id('art').hidden=!s.preview&&s.source!=='演示回放'
@@ -100,10 +103,10 @@ function route(){
   drivers.manage()
  }
  if(page==='analysis')analysis(s)
- if(page==='reports'&&driver)reports()
+ if(page==='reports')reports()
  if(page==='agent'&&driver)assistant()
  if(driver&&page==='agent'&&s.preview)html('agent','<section class="panel stack driverEmpty"><h2>'+esc(driver.name)+' · 暂无驾驶记录</h2><p>完成首次监控后，助手就可以查询本人的风险事件和报告。</p>'+btn('启动监控','startPersonal','primary')+'</section>')
- if(!driver&&['reports','agent'].includes(page))html(page,'<section class="panel stack driverEmpty"><h2>请选择驾驶员</h2><p>确认身份后查看专属行程和报告。未绑定的旧记录不会归入个人档案。</p>'+btn('选择驾驶员','pick','primary')+'</section>')
+ if(!driver&&page==='agent')html(page,'<section class="panel stack driverEmpty"><h2>请选择驾驶员</h2><p>确认身份后查看专属行程和报告。</p>'+btn('选择驾驶员','pick','primary')+'</section>')
  render()
 }
 window.onhashchange=route
@@ -236,29 +239,64 @@ function updateAnalysis(){
 }
 function summary(t){
  const a=stats(t)
- return [t.source+' · '+date(t.id)+(t.preview?'（演示预览）':t.end?' 至 '+date(t.end):'（进行中）'),'有效监测 '+duration(t.valid)+'，预警 '+a.alerts+' 次，风险时长占比 '+a.ratio+'。',Object.entries(a.counts).map(([k,v])=>k+' '+v+' 次').join('，')||'暂无事件',a.advice].join('\n')
+ return [t.source+' · '+date(t.id)+(t.preview?'（演示预览）':t.end?' 至 '+date(t.end):'（进行中）'),'有效监测 '+duration(t.assessed??t.valid)+'，预警 '+a.alerts+' 次，风险时长占比 '+a.ratio+'。',Object.entries(a.counts).map(([k,v])=>k+' '+v+' 次').join('，')||'暂无事件',a.advice].join('\n')
 }
+const driverReports=key=>archive.filter(t=>t.driverId!=null&&String(t.driverId)===String(key))
+const reportProfile=t=>drivers.list().find(p=>String(p.id)===String(t.driverId))
 function report(t){
- selected=t
+ if(!t)return
+ selected=t;reportTripId=t.id
  const a=stats(t)
- html('report','<div class="between"><h2>'+esc(driver.name)+' · '+t.source+' · '+date(t.id)+'</h2><div class="row">'+btn('事件回放','historyReplay')+btn('导出报告 ↓','export','primary')+'</div></div><div class="metrics">'+metric({'有效监测':duration(t.valid),'预警次数':a.alerts,'风险时长占比':a.ratio,'总采样时长':duration(t.n)})+'</div><div id="historyPlot">'+chart(t)+'</div><h3>分类次数</h3><div class="metrics">'+metric({...Object.fromEntries(types.map(k=>[k,0])),...a.counts})+'</div><h3>驾驶建议</h3><p class="answer">'+a.advice+'</p><small>风险占比按有效样本中的非正常等级统计。演示和本机估算仅供功能验证。</small>')
+ const name=t.driverName||reportProfile(t)?.name||'驾驶员'
+ const exportOptions='<select id="reportFormat" aria-label="报告导出格式"><option value="print">打印 / PDF</option><option value="html">网页报告 HTML</option><option value="json">原始记录 JSON</option></select>'
+ html('report','<div class="between"><h2>'+esc(name)+' · '+esc(t.source)+' · '+date(t.id)+'</h2><div class="row">'+btn('事件回放','historyReplay')+exportOptions+btn('导出报告','export','primary')+'</div></div><div class="metrics">'+metric({'有效监测':duration(t.assessed??t.valid),'预警次数':a.alerts,'风险时长占比':a.ratio,'总采样时长':duration(t.n)})+'</div><div id="historyPlot">'+chart(t)+'</div><h3>分类次数</h3><div class="metrics">'+metric({...Object.fromEntries(types.map(k=>[k,0])),...a.counts})+'</div><h3>驾驶建议</h3><p class="answer">'+a.advice+'</p><small>风险占比按有效样本中的非正常等级统计。演示和本机估算仅供功能验证。</small>')
  id('report').insertAdjacentHTML('beforeend','<h3>风险画面记录</h3><div class="evidenceList">'+t.events.map((e,i)=>e.alert?'<button data-action="event'+i+'">'+evidence(t,e)+'</button>':'').join('')+'</div>')
  id('historyPlot').insertAdjacentHTML('beforebegin','<section class="weekly" aria-label="个人周趋势"></section>')
- weekly($('#report .weekly'),historyList,driver.id,t,duration)
+ weekly($('#report .weekly'),driverReports(t.driverId),t.driverId,t,duration)
  document.querySelectorAll('.history button').forEach(b=>b.classList.toggle('on',b.dataset.action==='report'+t.id))
 }
 function reports(){
- html('reports','<div class="panel stack"><div class="row">查询日期 <input aria-label="查询日期" type="date" id="day">'+btn('全部行程','reset')+'</div><div style="grid-template-columns:minmax(0,2.5fr) minmax(200px,1fr)" class="workbench records"><div id="report" class="stack"></div><div class="history stack" id="list"></div></div></div>')
- id('day').onchange=()=>{
-  const items=historyList.filter(t=>!id('day').value||new Date(t.id).toLocaleDateString('sv-SE')===id('day').value)
-  html('list',items.map(t=>btn(t.source+' · '+date(t.id)+'<small>'+duration(t.valid)+' 有效监测</small>','report'+t.id)).join(''))
-  if(items.length)report(items[0]);else html('report','<p class="empty">没有匹配的报告。启动并停止监控后会自动生成报告。</p>')
+ const profiles=drivers.list()
+ if(!profiles.length){
+  selected=null
+  html('reports','<section class="panel stack driverEmpty"><h2>暂无驾驶员档案</h2><p>请先添加驾驶员，完成监控后即可在这里查看报告。</p><a href="#drivers">前往驾驶员管理</a></section>')
+  return
  }
- id('day').onchange()
+ if(!profiles.some(p=>String(p.id)===reportDriverId)){
+  reportDriverId=String(driver?.id??profiles[0].id);reportTripId=null
+ }
+ const options=profiles.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.code)+'</option>').join('')
+ html('reports','<div class="panel stack"><div class="row"><label>驾驶员 <select id="reportDriver">'+options+'</select></label><label>查询日期 <input type="date" id="day"></label>'+btn('全部日期','reset')+'</div><div style="grid-template-columns:minmax(0,2.5fr) minmax(200px,1fr)" class="workbench records"><div id="report" class="stack"></div><div class="history stack" id="list"></div></div></div>')
+ id('reportDriver').value=reportDriverId
+ id('day').value=reportDate
+ id('reportDriver').onchange=()=>{
+  reportDriverId=id('reportDriver').value;reportTripId=null;updateReports()
+ }
+ id('day').onchange=()=>{reportDate=id('day').value;updateReports()}
+ updateReports()
 }
-function download(t){
- const blob=new Blob([JSON.stringify({报告:summary(t),统计:stats(t),行程:t},null,2)],{type:'application/json'})
- const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='驾驶报告-'+t.id+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+function updateReports(){
+ const items=driverReports(reportDriverId).filter(t=>!reportDate||new Date(t.id).toLocaleDateString('sv-SE')===reportDate)
+ html('list',items.map(t=>btn(esc(t.source)+' · '+date(t.id)+'<small>'+duration(t.assessed??t.valid)+' 有效监测</small>','report'+t.id)).join(''))
+ if(items.length)report(items.find(t=>t.id===reportTripId)||items[0])
+ else{selected=null;html('report','<p class="empty">该驾驶员在所选日期没有报告。</p>')}
+}
+function download(t,format){
+ if(!t)return
+ const json=format==='json'
+ const content=json?JSON.stringify({报告:summary(t),统计:stats(t),行程:t},null,2):reportDocument(t,reportProfile(t))
+ const blob=new Blob([content],{type:json?'application/json':'text/html;charset=utf-8'})
+ if(format==='print'){
+  const preview=window.open('','_blank')
+  if(!preview)return notice('浏览器拦截了打印预览。请允许弹出窗口，或选择下载 HTML。')
+  preview.opener=null
+  preview.document.write(content);preview.document.close()
+  return
+ }
+ const link=document.createElement('a')
+ const url=URL.createObjectURL(blob)
+ link.href=url;link.download=reportFilename(t)+(json?'.json':'.html');link.click()
+ setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 const tools={
  current:()=>s,
@@ -317,9 +355,9 @@ document.onclick=e=>{
  if(k.startsWith('point')){if(player)id('replay').click();id('seek').value=review.events[i].index;reading();inspect(review,i)}
  if(k.startsWith('ack'))acknowledge(i)
  if(k.startsWith('ask'))ask(k.slice(3))
- if(k.startsWith('report'))report(historyList.find(t=>t.id===i))
+ if(k.startsWith('report'))report(driverReports(reportDriverId).find(t=>t.id===i))
  if(k==='reset'){id('day').value='';id('day').onchange()}
- if(k==='export')download(selected)
+ if(k==='export')download(selected,id('reportFormat').value)
  if(k.startsWith('locate')||k==='historyReplay'){
   const t=page==='reports'?selected:page==='analysis'?review:s
   $('dialog').close();window.history.pushState(null,'','#analysis');route();analysis(t)
@@ -361,7 +399,9 @@ function release(){
 }
 function stop(){
  silence();release();run=false;paused=false;source.disabled=false
- s.end=Date.now();s.preview=false;archive.unshift(s);historyList.unshift(s);persist(s);selected=s;location.hash='reports';if(page==='reports')reports()
+ s.end=Date.now();s.preview=false;archive.unshift(s);historyList.unshift(s);persist(s)
+ reportDriverId=String(s.driverId);reportDate='';reportTripId=s.id;selected=s
+ location.hash='reports';if(page==='reports')reports()
  render()
 }
 async function begin(preview=false){
