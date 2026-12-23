@@ -1,6 +1,6 @@
 # 脚本目录说明
 
-全部脚本，按用途分组。脚本里的 `BASE` 是绝对路径 `D:\重大\机器学习`，换机器时改一处即可。
+全部脚本，按用途分组。脚本里的 `BASE` 按脚本位置自动推导，换机器无需改路径；权重读 `weights/` 目录。
 
 ## 数据
 | 脚本 | 作用 |
@@ -26,6 +26,7 @@
 | `eval_incremental.py` | 增量模型在 val + 域内留出的评估 |
 | `calibrate_thresholds.py` | 每类置信度阈值标定 → `训练/results/thresholds.json` |
 | `dms_predict.py` | 单图/视频推理可视化 |
+| `dms_api.py` | Python 调用接口（DMSDetector，推荐接入方式） |
 
 ## 演示与标注
 | 脚本 | 作用 |

@@ -8,8 +8,10 @@
 ```
 .
 ├─ 脚本/              全部 Python 脚本（训练、评估、数据、演示、标注）
+├─ weights/           最终权重（三个 best.pt，已入库，见 weights/README.md）
 ├─ web/               实时演示前端  index.html（摄像头 + 检测结果）
 ├─ 标注/              标注工具前端  index.html
+├─ 接口文档.md         接入方接口说明（Python / HTTP / CLI）
 ├─ 训练/
 │   ├─ results/       每类置信度阈值 thresholds.json
 │   └─ runs/          训练产物（每个 run 一个目录）           [不进 git]
@@ -24,7 +26,7 @@
 └─ 机器学习小组作业/  上一组参考资料                                 [不进 git]
 ```
 
-> 脚本里的路径都是绝对路径 `BASE = D:\重大\机器学习`，换机器时全局替换这一行即可。
+> 脚本里的 `BASE` 已改为按脚本位置自动推导（`os.path.dirname(os.path.dirname(os.path.abspath(__file__)))`），换机器不需要改路径；权重统一读 `weights/`。
 
 ## 快速开始
 
@@ -33,6 +35,7 @@ cd D:\重大\机器学习
 
 # 实时演示（权重默认：增量微调 inc）
 .venv_yolo\Scripts\python.exe 脚本\web_demo.py      # http://127.0.0.1:8000
+# 接入方接口说明见 接口文档.md
 
 # 标注工具（给 数据集\webcam 的图补框/改标签）
 .venv_yolo\Scripts\python.exe 脚本\label_server.py  # http://127.0.0.1:8010
@@ -58,14 +61,14 @@ cd D:\重大\机器学习
 
 ## 结果
 
-| 模型 | 权重目录 | val mAP@0.5 / @0.5:0.95 | 备注 |
+| 模型 | 权重文件 | val mAP@0.5 / @0.5:0.95 | 备注 |
 |---|---|---|---|
-| 基线 YOLOv8s | 训练\runs\v8s_120\weights\best.pt | 0.872 / 0.615 | test 0.826 / 0.556 |
-| WIoU v3 对照 | 训练\runs\wiou_v3\weights\best.pt | 0.857 / 0.608 | 空图误报 12.7%→10.0%，**不采用** |
-| 增量微调 | 训练\runs\v8s_inc\weights\best.pt | 0.860 / 0.598 | 域内留出 10 帧：P 1.00 / R 0.989 / mAP50 1.00 |
+| 基线 YOLOv8s | `weights/baseline_yolov8s.pt` | 0.872 / 0.615 | test 0.826 / 0.556 |
+| WIoU v3 对照 | `weights/wiou_yolov8s.pt` | 0.857 / 0.608 | 空图误报 12.7%→10.0%，**不采用** |
+| 增量微调 | `weights/inc_yolov8s.pt` | 0.860 / 0.598 | 域内留出 10 帧：P 1.00 / R 0.989 / mAP50 1.00；演示默认 |
 
 训练：120 轮 / 5.6 小时（RTX 3060 Laptop 6GB），batch 8、640 输入、AMP。
-模型权重与训练产物不进 git（`*.pt`、`训练/runs/` 已忽略）。
+最终权重已放入 `weights/` 并进 git（三个文件共约 64.6MB）；训练产物 `训练/runs/`、数据集仍不进 git。
 
 ## 主要脚本
 
@@ -78,6 +81,7 @@ cd D:\重大\机器学习
 | `脚本\prepare_incremental.py` | 生成增量数据集与 10 张域内留出 |
 | `脚本\dms_eval.py` | 评估（整体/每类 AP、空图误报、退化框统计） |
 | `脚本\dms_predict.py` | 单图/视频推理可视化 |
+| `脚本\dms_api.py` | Python 调用接口 `DMSDetector`（推荐接入方式） |
 | `脚本\calibrate_thresholds.py` | 按类阈值标定 → `训练\results\thresholds.json` |
 | `脚本\eval_incremental.py` | 增量模型在 val + 域内留出上的评估 |
 | `脚本\web_demo.py` + `web\index.html` | 实时演示服务与前端 |
@@ -98,8 +102,8 @@ cd D:\重大\机器学习
 
 ## 版本管理
 
-`.gitignore` 已配置：数据、训练产物、权重、虚拟环境、`_archive/`、参考资料均不进入仓库，
-仓库只保留代码、配置与前端。
+`.gitignore` 已配置：数据集、训练产物（`训练/runs/`）、虚拟环境、`_archive/`、参考资料不进入仓库；
+仓库包含代码、配置、前端、接口文档与 `weights/` 下的三个最终权重。
 
 ```powershell
 git add .
