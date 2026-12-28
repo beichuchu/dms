@@ -1,0 +1,10 @@
+# Python3.11，Fusion推理、采集、标注与离线评估
+# 按本机驱动选择匹配的PyTorch和torchvision，实测环境见README
+ultralytics>=8.4
+torch>=2.7
+torchvision>=0.22
+opencv-python>=4.11.0.86
+numpy>=1.26.4
+PyYAML>=6.0
+pillow>=12.0
+matplotlib>=3.11

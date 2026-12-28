@@ -1,0 +1,35 @@
+{
+  "data": {
+    "专项": {
+      "total": 68,
+      "base": 12,
+      "tuned": 68,
+      "checked": 68
+    },
+    "对比": {
+      "total": 34,
+      "base": 18,
+      "tuned": 34,
+      "checked": 34
+    },
+    "时长": {
+      "total": 34,
+      "base": 0,
+      "tuned": 34,
+      "checked": 34
+    },
+    "复核": {
+      "total": 68,
+      "base": 2,
+      "tuned": 68,
+      "checked": 68
+    },
+    "概况": {
+      "total": 68,
+      "base": 8,
+      "tuned": 68,
+      "checked": 68
+    }
+  },
+  "errors": []
+}

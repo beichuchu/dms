@@ -1,0 +1,23 @@
+{
+  "sha256": {
+    "inc_yolov8s.pt": "d09515dd874bee1c1d3a690f0affcbd0634fc465e6bf52bff3620009c0c093b4",
+    "behavior_head.pt": "282e3e6272f1819f6d01c78b061da3ec4ac8da126ab9e418908956a1118c1a07",
+    "dms.xml": "705aa0bb95e25341e38fb4ec1efd599feed7c0d008166b889818cc65e695a7cc",
+    "dms.bin": "f3c3b5e13d58d4f4b2e99241188f4322516d9799d3d603f003055f424ead0492"
+  },
+  "openvino": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+  "precision": "FP32",
+  "classes": [
+    [
+      "smoking",
+      "drinking",
+      "phone",
+      "hands_off",
+      "seatbelt"
+    ],
+    [
+      "smoking",
+      "drinking"
+    ]
+  ]
+}

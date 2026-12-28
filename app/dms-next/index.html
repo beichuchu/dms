@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f4f6f8" />
+  <title>安全运营台｜车队智控</title>
+  <link rel="stylesheet" href="/dms-next.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">F</span><span><b>Fleetwise</b><small>车队安全中心</small></span></a>
+      <div class="fleet-switch"><span class="fleet-icon">车</span><span><small>当前车队</small><strong>华东运输 · 48 辆</strong></span><span class="chevron">⌄</span></div>
+      <div class="nav-label">工作空间</div>
+      <nav aria-label="主导航">
+        <a class="nav-item active" href="#"><span class="nav-icon">◉</span>实时监控<span class="nav-count">3</span></a>
+        <a class="nav-item" href="#"><span class="nav-icon">▤</span>事件审核<span class="nav-count muted">12</span></a>
+        <a class="nav-item" href="#"><span class="nav-icon">♧</span>驾驶员</a>
+        <a class="nav-item" href="#"><span class="nav-icon">⌖</span>车辆与设备</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="support-avatar">林</div><span><b>林管理员</b><small>安全运营</small></span><button aria-label="账户菜单">···</button></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">安全中心 <span>/</span> 实时监控</div>
+        <div class="top-actions"><span class="system-state"><i></i>设备连接正常</span><button class="icon-button" aria-label="通知">♧<em></em></button><div class="top-avatar">林</div></div>
+      </header>
+      <div class="page-content">
+        <section class="page-heading">
+          <div><p class="eyebrow">TUESDAY, 16 SEPTEMBER 2025 <span>·</span> 班次 06:00–18:00</p><h1>安全运营台</h1><p class="subtitle">聚焦需要处理的驾驶风险，快速查看上下文并完成跟进。</p></div>
+          <div class="heading-actions"><button class="select-button">全部区域 <span>⌄</span></button><button class="select-button">最近 1 小时 <span>⌄</span></button><button class="export-button">导出日报 <span>↗</span></button></div>
+        </section>
+
+        <section class="summary-row" aria-label="今日概况">
+          <article class="summary-card"><span class="summary-icon orange">!</span><div><small>待处理高风险</small><strong>03 <span class="delta">+1</span></strong></div><span class="summary-note">需优先复核</span></article>
+          <article class="summary-card"><span class="summary-icon blue">▣</span><div><small>今日风险事件</small><strong>18</strong></div><span class="summary-note"><b>12</b> 已完成审核</span></article>
+          <article class="summary-card"><span class="summary-icon green">↗</span><div><small>车队安全分</small><strong>92<span class="unit">/100</span></strong></div><span class="summary-note positive">较上周 +4.2%</span></article>
+          <article class="summary-card"><span class="summary-icon violet">◷</span><div><small>平均响应时间</small><strong>2.4<span class="unit">分钟</span></strong></div><span class="summary-note">目标 &lt; 5 分钟</span></article>
+        </section>
+
+        <section class="workbench" aria-label="实时监控与风险队列">
+          <div class="monitor-column">
+            <div class="section-head"><div><h2>实时画面</h2><span class="camera-meta"><i></i>车辆 A-027 · 苏E·6K72P</span></div><button class="text-button">查看车辆档案 <span>→</span></button></div>
+            <article class="video-card">
+              <div class="video-head"><div><span class="camera-pill active"><i></i>驾驶室</span><span class="camera-pill">道路</span><span class="driver-name">周建国 <small>· ID 20814</small></span></div><span class="video-time">● 实时 · 14:32:08</span></div>
+              <div class="video-stage">
+                <svg viewBox="0 0 1100 470" role="img" aria-label="驾驶室摄像头示意画面">
+                  <defs>
+                    <linearGradient id="glass" x1="0" y1="0" x2="0.9" y2="1"><stop stop-color="#b9d2d0"/><stop offset=".55" stop-color="#e2dfcd"/><stop offset="1" stop-color="#879a96"/></linearGradient>
+                    <linearGradient id="seat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#39424a"/><stop offset="1" stop-color="#151a1f"/></linearGradient>
+                    <linearGradient id="coat2" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#354351"/><stop offset="1" stop-color="#17212a"/></linearGradient>
+                    <radialGradient id="skin" cx=".4" cy=".3" r=".75"><stop stop-color="#f1c9a3"/><stop offset="1" stop-color="#b27d5d"/></radialGradient>
+                  </defs>
+                  <rect width="1100" height="470" fill="#18232b"/>
+                  <path d="M0 25 Q330 -10 640 24 L665 310H0Z" fill="url(#glass)"/>
+                  <path d="M0 210h650v95H0Z" fill="#738b7e" opacity=".34"/>
+                  <path d="M35 50h175v151H35zm205-12h152v163H240zm184 4h173v167H424z" fill="#f1ede1" opacity=".68"/>
+                  <path d="M211 25v278m176-285v288m203-280v278" stroke="#66766e" stroke-width="11" opacity=".68"/>
+                  <path d="M664 0h436v470H684l-36-193z" fill="#11181e"/>
+                  <path d="M716 22 1080 0v287l-322-6z" fill="url(#glass)"/>
+                  <path d="M803 18v274m130-280v280m122-287v283" stroke="#87968c" stroke-width="8" opacity=".65"/>
+                  <path d="M664 0q-22 58 4 99l37 333h56L710 65l33-65Z" fill="#202a31"/>
+                  <path d="M434 285q112-82 221 1l69 184H355Z" fill="#232d35"/>
+                  <path d="M454 296q93-71 187-3l39 177H398Z" fill="url(#coat2)"/>
+                  <path d="M504 296h41l85 174h-42z" fill="#d6d9d7"/>
+                  <path d="M469 181q-8-89 59-120 61-25 112 21 31 30 18 117l-22 73q-48 49-104 0z" fill="#272523"/>
+                  <path d="M485 156q9-76 67-82 60-5 76 58l-8 90q-13 56-64 66-51-12-65-69z" fill="url(#skin)"/>
+                  <path d="M485 153q5-68 70-82 57-5 81 51-42-26-77-23-34 4-74 54z" fill="#292724"/>
+                  <path d="M496 178q17-12 35 1m44 0q17-12 36 0" fill="none" stroke="#49342a" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M539 199l-4 25m-16 25q24 12 47 0" fill="none" stroke="#8b5b48" stroke-width="4" stroke-linecap="round"/>
+                  <path d="M0 340q240-42 440-5 167 32 318-1 181-44 342-20v156H0Z" fill="#11171c"/>
+                  <path d="M0 363q210-34 427 1" stroke="#48535a" stroke-width="5" fill="none"/>
+                  <ellipse cx="551" cy="492" rx="243" ry="129" fill="none" stroke="#0d1216" stroke-width="28"/>
+                  <ellipse cx="551" cy="492" rx="207" ry="95" fill="none" stroke="#737b80" stroke-width="3" opacity=".42"/>
+                  <rect x="478" y="82" width="158" height="201" rx="5" fill="none" stroke="#5de1bd" stroke-width="3" stroke-dasharray="10 5"/>
+                  <path d="M478 106v-24h24m110 0h24v24m0 153v24h-24m-110 0h-24v-24" fill="none" stroke="#5de1bd" stroke-width="5"/>
+                  <circle cx="514" cy="179" r="4" fill="#72e5fa"/><circle cx="543" cy="173" r="4" fill="#72e5fa"/><circle cx="579" cy="174" r="4" fill="#72e5fa"/><circle cx="608" cy="180" r="4" fill="#72e5fa"/>
+                </svg>
+                <div class="video-overlay"><span class="detection-chip"><i></i>人脸追踪正常</span><span class="video-location">江苏 · G2 京沪高速 · 86 km/h</span></div>
+                <div class="video-warning"><span class="warning-pulse"></span><span><b>持续闭眼</b><small>检测到 2.1 秒 · 14:32:08</small></span><button id="jump-event">定位事件</button></div>
+              </div>
+              <div class="video-controls"><button class="play-button" id="play-toggle" aria-label="暂停视频">Ⅱ</button><span class="play-time">00:18 <span>/ 00:32</span></span><div class="scrub-track" id="scrub-track"><span class="scrub-fill"></span><i class="marker m1"></i><i class="marker m2"></i><i class="scrub-thumb"></i></div><button class="speed-button" id="speed-toggle">1×</button><button class="expand-button" aria-label="放大画面">⛶</button></div>
+            </article>
+            <div class="event-context"><div class="context-title"><span class="context-mark">!</span><span><b>持续闭眼</b><small>14:32:08 · 高风险事件</small></span></div><div class="context-separator"></div><div class="context-item"><small>触发位置</small><b>G2 京沪高速 · 无锡段</b></div><div class="context-item"><small>车速</small><b>86 <small>km/h</small></b></div><div class="context-item"><small>关联驾驶员</small><b>周建国</b></div><button class="context-action" id="review-event">标记已复核</button></div>
+          </div>
+
+          <aside class="queue-column" aria-labelledby="queue-heading">
+            <div class="queue-heading"><div><h2 id="queue-heading">待处理事件</h2><span>按风险排序 · 3 项需要关注</span></div><button class="more-button" aria-label="更多选项">···</button></div>
+            <div class="queue-tabs" role="tablist"><button class="queue-tab selected" data-filter="all">全部 <b>18</b></button><button class="queue-tab" data-filter="high">高风险 <b>3</b></button><button class="queue-tab" data-filter="pending">待复核 <b>12</b></button></div>
+            <div class="queue-tools"><button>最近发生 <span>⌄</span></button><button aria-label="筛选">☷</button></div>
+            <div class="event-queue" id="event-queue">
+              <button class="queue-item selected" data-event="drowsy" data-level="high" data-status="pending"><span class="severity-bar critical"></span><span class="queue-main"><span class="queue-item-top"><b>持续闭眼</b><time>14:32:08</time></span><span class="queue-driver">周建国 <i>·</i> A-027 苏E·6K72P</span><span class="queue-bottom"><span class="risk-tag critical-tag">高风险</span><span>G2 京沪高速 · 无锡段</span></span></span><span class="queue-chevron">›</span></button>
+              <button class="queue-item" data-event="phone" data-level="high" data-status="pending"><span class="severity-bar critical"></span><span class="queue-main"><span class="queue-item-top"><b>手持电话</b><time>14:25:41</time></span><span class="queue-driver">李海峰 <i>·</i> B-012 沪A·7M32X</span><span class="queue-bottom"><span class="risk-tag critical-tag">高风险</span><span>沪昆高速 · 嘉兴段</span></span></span><span class="queue-chevron">›</span></button>
+              <button class="queue-item" data-event="gaze" data-level="medium" data-status="pending"><span class="severity-bar medium"></span><span class="queue-main"><span class="queue-item-top"><b>视线偏离</b><time>14:19:16</time></span><span class="queue-driver">王晓东 <i>·</i> A-041 苏B·3F19Q</span><span class="queue-bottom"><span class="risk-tag medium-tag">中风险</span><span>常台高速 · 苏州段</span></span></span><span class="queue-chevron">›</span></button>
+              <button class="queue-item" data-event="belt" data-level="low" data-status="reviewed"><span class="severity-bar low"></span><span class="queue-main"><span class="queue-item-top"><b>安全带提醒</b><time>14:06:52</time></span><span class="queue-driver">赵凯 <i>·</i> C-008 浙A·2P91K</span><span class="queue-bottom"><span class="risk-tag low-tag">低风险</span><span>杭甬高速 · 绍兴段</span></span></span><span class="queue-chevron">›</span></button>
+              <button class="queue-item" data-event="distract" data-level="medium" data-status="pending"><span class="severity-bar medium"></span><span class="queue-main"><span class="queue-item-top"><b>短时分心</b><time>13:58:03</time></span><span class="queue-driver">陈志强 <i>·</i> B-016 沪C·1D68R</span><span class="queue-bottom"><span class="risk-tag medium-tag">中风险</span><span>沈海高速 · 昆山段</span></span></span><span class="queue-chevron">›</span></button>
+            </div>
+            <button class="all-events-button">查看全部事件 <span>→</span></button>
+            <div class="queue-foot"><span class="privacy-icon">◉</span><span>仅显示已触发风险的片段<br /><small>保障驾驶员隐私 · 片段保留 30 天</small></span></div>
+          </aside>
+        </section>
+
+        <section class="lower-grid">
+          <article class="trend-card"><div class="lower-head"><div><h2>本班次风险趋势</h2><p>风险事件分布与处置进度</p></div><button class="text-button">查看周报 →</button></div><div class="trend-content"><div class="chart" aria-label="最近六小时风险趋势图"><div class="chart-y"><span>高</span><span>中</span><span>低</span></div><div class="chart-grid"><svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e77c57" stop-opacity=".23"/><stop offset="1" stop-color="#e77c57" stop-opacity="0"/></linearGradient></defs><path d="M0 78 C40 74 57 68 93 75 S150 82 191 53 S246 68 287 60 S355 34 386 45 S446 74 478 50 S545 37 600 17 V100H0Z" fill="url(#area)"/><path d="M0 78 C40 74 57 68 93 75 S150 82 191 53 S246 68 287 60 S355 34 386 45 S446 74 478 50 S545 37 600 17" fill="none" stroke="#df7855" stroke-width="2.5"/><circle cx="386" cy="45" r="4" fill="#fff" stroke="#df7855" stroke-width="2"/></svg><div class="chart-x"><span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>18:00</span></div></div></div><div class="trend-legend"><span><i class="legend-dot red"></i>高风险 <b>3</b></span><span><i class="legend-dot amber"></i>中风险 <b>8</b></span><span><i class="legend-dot blue"></i>已完成审核 <b>12</b></span></div></div></article>
+          <article class="driver-card"><div class="lower-head"><div><h2>本周驾驶员表现</h2><p>按安全分排序</p></div><button class="text-button">全部驾驶员 →</button></div><div class="driver-list"><div class="driver-row"><span class="rank">01</span><span class="driver-avatar av1">周</span><span class="driver-info"><b>周建国</b><small>累计行驶 36.5 小时</small></span><span class="driver-score"><b>96</b><small>安全分</small></span><span class="score-trend up">↗ 4.1%</span></div><div class="driver-row"><span class="rank">02</span><span class="driver-avatar av2">王</span><span class="driver-info"><b>王晓东</b><small>累计行驶 31.2 小时</small></span><span class="driver-score"><b>93</b><small>安全分</small></span><span class="score-trend up">↗ 2.7%</span></div><div class="driver-row"><span class="rank">03</span><span class="driver-avatar av3">赵</span><span class="driver-info"><b>赵凯</b><small>累计行驶 28.8 小时</small></span><span class="driver-score"><b>91</b><small>安全分</small></span><span class="score-trend down">↘ 0.8%</span></div></div></article>
+        </section>
+        <footer class="page-footer"><span>Fleetwise 安全运营 · 演示数据</span><span>数据刷新于 14:32:08 <i>·</i> 数据保留与访问受企业隐私策略管理</span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="review-drawer" id="review-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+    <header class="drawer-header">
+      <div><p class="drawer-kicker">事件审核 · <span id="drawer-event-id">EVT-20250916-01432</span></p><h2 id="drawer-title">持续闭眼</h2></div>
+      <button class="drawer-close" id="drawer-close" type="button" aria-label="关闭事件复核">×</button>
+    </header>
+    <div class="drawer-content">
+      <div class="drawer-meta"><span class="risk-tag critical-tag" id="drawer-severity">高风险</span><span id="drawer-time">今天 14:32:08</span><span class="review-state"><i></i>待复核</span></div>
+      <section class="clip-section">
+        <div class="clip-head"><b>事件片段</b><button id="clip-toggle" type="button">▶ 播放</button></div>
+        <div class="review-clip" id="review-clip">
+          <svg viewBox="0 0 480 210" role="img" aria-label="事件发生时的驾驶室截图"><defs><linearGradient id="clipglass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b5c9c6"/><stop offset="1" stop-color="#6f827e"/></linearGradient></defs><rect width="480" height="210" fill="#17222a"/><path d="M0 0h255l14 128H0z" fill="url(#clipglass)"/><path d="M28 0v120m80-123v132m91-130v133" stroke="#65756d" stroke-width="7"/><path d="M273 0h207v210H286l-22-100z" fill="#131a20"/><path d="M306 14h160v112H296z" fill="url(#clipglass)"/><path d="M273 0q-8 33 5 57l25 153h39L308 35l16-35z" fill="#202a31"/><path d="M156 136q43-38 93 0l29 74H120z" fill="#222d36"/><path d="M165 75q8-42 42-43 37 2 48 43l-8 49q-12 30-38 33-31-8-41-38z" fill="#c49b7d"/><path d="M166 77q4-43 43-45 35 0 48 37-25-14-44-12-22 3-47 26z" fill="#292724"/><path d="M0 162q110-20 222 1 130 24 258-3v50H0z" fill="#11171c"/><rect x="156" y="34" width="105" height="133" rx="4" fill="none" stroke="#5de1bd" stroke-width="2" stroke-dasharray="7 4"/><circle cx="187" cy="91" r="3" fill="#76e7ef"/><circle cx="225" cy="91" r="3" fill="#76e7ef"/></svg>
+          <span class="clip-badge">驾驶室 · 14:32:08</span><span class="clip-alert"><i></i>持续闭眼 · 2.1 秒</span>
+        </div>
+        <div class="clip-scrubber"><span class="clip-label">-10 秒</span><div class="clip-track"><i></i><b></b></div><span class="clip-label">+10 秒</span></div>
+        <div class="clip-views"><button class="active" type="button">驾驶室画面</button><button type="button">道路画面</button><span>前后各 10 秒 · 自动脱敏</span></div>
+      </section>
+      <section class="drawer-section">
+        <div class="drawer-section-head"><h3>事件证据</h3><span>模型复核完成</span></div>
+        <div class="evidence-grid"><div><small>风险类型</small><b id="evidence-type">持续闭眼</b></div><div><small>持续时长</small><b id="evidence-duration">2.1 秒</b></div><div><small>眼睛闭合比 EAR</small><b id="evidence-ear">0.36</b></div><div><small>置信度</small><b id="evidence-confidence">96%</b></div></div>
+        <div class="evidence-note"><span>i</span><p>已截取风险发生前后关键画面，并合并驾驶行为与车辆信息用于复核。</p></div>
+      </section>
+      <section class="drawer-section">
+        <div class="drawer-section-head"><h3>车辆与位置</h3><button class="text-button" type="button">打开地图 ↗</button></div>
+        <div class="location-card"><span class="map-pin">⌖</span><span><b id="drawer-location">G2 京沪高速 · 无锡段</b><small>江苏省无锡市 · 行驶方向：上海</small></span><strong><span id="drawer-speed">86</span><small> km/h</small></strong></div>
+        <div class="drawer-driver"><span class="driver-avatar av1" id="drawer-driver-avatar">周</span><span><b id="drawer-driver">周建国</b><small id="drawer-vehicle">车辆 A-027 · 苏E·6K72P</small></span><span class="driver-trip">本次行程 <b>02:36 h</b></span></div>
+      </section>
+      <section class="drawer-section history-section">
+        <div class="drawer-section-head"><h3>处置记录</h3><span id="history-count">2 条</span></div>
+        <ol class="history-list" id="history-list"><li><i class="history-dot blue-dot"></i><div><b>系统检测并推送事件</b><small>14:32:08 · 边缘设备 DMS-027</small></div></li><li><i class="history-dot gray-dot"></i><div><b>视频片段已上传，等待管理员复核</b><small>14:32:11 · 自动归档</small></div></li></ol>
+      </section>
+    </div>
+    <footer class="drawer-actions"><button class="coach-button" id="drawer-coach" type="button">安排驾驶辅导</button><button class="confirm-button" id="drawer-review" type="button">标记已复核</button></footer>
+  </aside>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/dms-next.js"></script>
+</body>
+</html>
