@@ -65,10 +65,11 @@ cd D:\重大\机器学习
 |---|---|---|---|
 | 基线 YOLOv8s | `weights/baseline_yolov8s.pt` | 0.872 / 0.615 | test 0.826 / 0.556 |
 | WIoU v3 对照 | `weights/wiou_yolov8s.pt` | 0.857 / 0.608 | 空图误报 12.7%→10.0%，**不采用** |
-| 增量微调 | `weights/inc_yolov8s.pt` | 0.860 / 0.598 | 域内留出 10 帧：P 1.00 / R 0.989 / mAP50 1.00；演示默认 |
+| 增量微调 | `weights/inc_yolov8s.pt` | 0.860 / 0.598 | 域内留出 10 帧：P 1.00 / R 0.989 / mAP50 1.00 |
+| 打电话专项 | `weights/call_yolov8s.pt` | 0.856 / 0.600 | 新采集 141 帧域内框召回 0.986（留出 8/8）；**摄像头演示默认** |
 
 训练：120 轮 / 5.6 小时（RTX 3060 Laptop 6GB），batch 8、640 输入、AMP。
-最终权重已放入 `weights/` 并进 git（三个文件共约 64.6MB）；训练产物 `训练/runs/`、数据集仍不进 git。
+最终权重已放入 `weights/` 并进 git（四个文件共约 90MB）；训练产物 `训练/runs/`、数据集仍不进 git。
 
 ## 主要脚本
 

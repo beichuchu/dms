@@ -72,6 +72,7 @@ WEIGHTS = {
     "baseline": ("基线 CIoU（0.872）", os.path.join(BASE, "weights", "baseline_yolov8s.pt")),
     "wiou": ("改进三 WIoU v3（0.857）", os.path.join(BASE, "weights", "wiou_yolov8s.pt")),
     "inc": ("增量微调（域内 0.860）", os.path.join(BASE, "weights", "inc_yolov8s.pt")),
+    "call": ("打电话专项（域内 0.986）", os.path.join(BASE, "weights", "call_yolov8s.pt")),
 }
 NAMES_CN = {
     "smoking": "吸烟", "drinking": "喝水", "phone": "玩手机",
