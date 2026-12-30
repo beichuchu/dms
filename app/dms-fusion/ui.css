@@ -222,3 +222,18 @@ html,body{height:100%;overflow:hidden}
 #agent :is(label,select,.chip){max-width:100%;min-width:0}
 @media(max-width:1000px){#customAPI{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:580px){#customAPI{grid-template-columns:minmax(0,1fr)}#agent .between{flex-wrap:wrap;gap:8px}}
+
+#agent .quickQuestions{display:flex;flex-wrap:wrap;gap:8px;max-width:100%;min-width:0}#agent .quickQuestions button{max-width:100%;min-width:0;white-space:normal;text-align:left;overflow-wrap:anywhere}
+
+/* Compact online connection settings. */
+#agentConnection{gap:9px}#agentConnection .connectionToolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#onlineToggle{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 9px}#onlineToggle:focus-visible{outline:2px solid #416ae3;outline-offset:2px}#onlineToggle[aria-expanded=true] .connectionChevron{transform:rotate(180deg)}#onlineToggleState{font-size:11px;padding:2px 5px}#onlineOptions{gap:10px;padding:12px;border:1px solid #e4e9ef;background:#f6f8fc;border-radius:8px}#onlineOptions .row{flex-wrap:wrap;gap:8px}#onlineOptions select{max-width:100%}#onlineOptions .muted{overflow-wrap:anywhere}
+
+/* Identity verification result; the success screen remains live for two seconds. */
+#identityState{padding:12px 14px;border:1px solid #dfe6f1;background:#f5f7fb;border-radius:10px;line-height:1.5;overflow-wrap:anywhere}#identityState[data-state=error]{background:#fff5e9;border-color:#f4d7b8;color:#a7511b}#identityState[data-state=success]{display:flex;align-items:center;gap:15px;padding:17px 18px;background:#e8f8ef;border:2px solid #39a56d;color:#176d43}#identityState[data-state=success] .identityCheck{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:50%;background:#258553;color:#fff;font-size:33px;font-weight:800;line-height:1}#identityState[data-state=success]>div{display:grid;gap:3px;min-width:0}#identityState[data-state=success] strong{font-size:22px;line-height:1.25}#identityState[data-state=success] b{font-size:17px;overflow-wrap:anywhere}#identityState[data-state=success] small{color:#276a49;font-size:12px}
+
+/* A red identity exception marker is not a personal risk score. */
+.pin.identityException[data-risk=identity-exception]{background:#e1243b;border:2px solid white;width:14px;height:14px;z-index:3;box-shadow:0 0 0 1px #d51f38}
+
+.pin.poseException[data-risk=pose-exception]{background:#8254be;border:2px solid white;width:12px;height:12px;border-radius:2px;transform:translate(-50%,50%) rotate(45deg);z-index:3;box-shadow:0 0 0 1px #6941a5}
+.pin.qualityException[data-risk=quality-exception]{background:#64758a;border:2px solid white;width:11px;height:11px;z-index:2;box-shadow:0 0 0 1px #64758a}
+.gapLegend{color:#64758a}.gap-onset{pointer-events:stroke}

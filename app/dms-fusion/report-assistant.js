@@ -1,5 +1,6 @@
 import {stats,types,observedTicks,evidenceAt} from './engine.js'
 import {intent} from './intent.js'
+import {quickAnswer} from './quick-questions.js'
 
 const eventNames=[...types,'手机出现','视线偏离','安全带提醒'].sort((a,b)=>b.length-a.length)
 const smokeQuery=/吸烟|抽烟|点烟|香烟|烟头|烟支|(?:抽|吸|点)(?:了|过|着|没|完)?(?:几|多少|一|两|\d+)?(?:次|根|支|口)?烟/
@@ -92,11 +93,11 @@ function eventResults(t,q,filter){
  const prefix='共记录 '+found.length+' 次'+label+'。'+breakdown+note+(found.length>refs.length&&!single?'下方列出最近 '+refs.length+' 次。':'')
  return result(prefix+'\n'+refs.map(evidenceLine).join('\n\n'),refs)
 }
-export function answerTrip(trip,question,{previous=null,focus=null}={}){
- const q=question.trim()
+export function answerTrip(trip,question,{previous=null,focus=null,history:priorTrips=[]}={}){
+ const q=question.trim();const shortcut=quickAnswer(trip,q,{previous,history:priorTrips});if(shortcut)return shortcut
  const data=stats(trip)
  const {plan,filter,compare,history,time}=reportScope(q)
- if(/^(?:帮我|请)?(?:关闭|启动|取消|停止|控制|确认已关注|删除)/.test(q))return result('这个页面提供记录查询。修改监控设置请使用监控页的控制按钮。')
+ if(/^(?:帮我|请)?(?:关闭|启动|取消|停止|控制|确认(?:告警|预警|.*关注)|删除)/.test(q))return result('这个页面提供记录查询。修改监控设置请使用监控页的控制按钮。')
  if(!compare&&!history&&!time&&focus?.trip===trip&&trip.events[focus.index]&&/刚才|这条|那条|这次告警|那次|它|为什么|原因|截图|证据|持续.*多久/.test(q)&&
   !/最严重|最长|最近|对比|上次|几次|多少次|全程/.test(q)&&(!filter||filter.test(trip.events[focus.index]))){
   return result(evidenceLine(focus),[focus])

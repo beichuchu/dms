@@ -1,4 +1,6 @@
+import {plotGeometry,qualityMark,qualityMarkAt,unmarkedGaps,gapLabel} from './trend-geometry.js'
 import {stats,totalTicks,observedTicks,evidenceAt} from './engine.js'
+import {isQualityAlert} from './visibility.js'
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => (
   {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]
@@ -9,20 +11,24 @@ const severity = event => event.alert ? event.severity || (event.metrics?.level 
 const safeImage = value => typeof value === 'string' && /^data:image\/(jpeg|png);base64,[a-z\d+/=]+$/i.test(value)
 
 function trend(trip) {
-  const samples=trip.samples?.filter(sample=>Number.isFinite(sample.n))??[]
-  if(!samples.some(sample=>Number.isFinite(sample.f)||Number.isFinite(sample.d)))return ''
-  const span=Math.max(1,totalTicks(trip)*100)
-  const scorePath=key=>samples.map((sample,i)=>{
-    const score=sample[key]
-    if(!Number.isFinite(score))return ''
-    const x=44+Math.min(1,Math.max(0,(sample.at-trip.id)/span))*724
-    const y=116-Math.min(1,Math.max(0,score))*100
-    return (Number.isFinite(samples[i-1]?.[key])?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)
-  }).join(' ')
-  return '<section class="trend"><h2>风险趋势</h2><p><span style="color:#365bd3">● 疲劳</span>　<span style="color:#af541f">● 分心</span></p>'+
+  const samples=trip.samples?.filter(sample=>Number.isFinite(sample.at))??[]
+  const qualityPins=trip.events.filter(qualityMark)
+  if(!qualityPins.length&&!samples.length)return ''
+  const span=Math.max(1,totalTicks(trip)*100),bounds={start:trip.id,end:trip.id+span,x0:44,x1:768,y0:16,y1:116}
+  const x=at=>(44+Math.min(1,Math.max(0,(at-trip.id)/span))*724).toFixed(1)
+  const qualityMarks=qualityPins.map(e=>{const m=qualityMark(e),cx=x(qualityMarkAt(e,evidenceAt(e))),label=escape(m.label)
+    return m.kind==='pose-exception'
+      ?'<rect x="'+(Number(cx)-4).toFixed(1)+'" y="112" width="8" height="8" transform="rotate(45 '+cx+' 116)" fill="'+m.color+'" stroke="white"><title>'+label+'</title></rect>'
+      :'<circle cx="'+cx+'" cy="116" r="4.5" fill="'+m.color+'" stroke="white"><title>'+label+'</title></circle>'
+  }).join('')
+  const gapMarks=unmarkedGaps(samples,trip.events,bounds).map(r=>r.kind==='pose-limited'?'<rect x="'+(Number(x(r.at))-3).toFixed(1)+'" y="110" width="6" height="6" fill="#8254be"><title>身份未确认 · 现场头姿监测（非个人评分）</title></rect>':'<path d="M'+x(r.at)+' 107V116" stroke="#64758a" stroke-width="2" stroke-dasharray="2 2"><title>缺测起点 · 具体原因未记录（非个人风险）</title></path>').join('')
+  const scorePaths=['f','d'].map((key,i)=>{const g=plotGeometry(samples,key,bounds),color=i?'#d87939':'#365bd3'
+    return '<path class="trend-solid" d="'+g.solid+'" fill="none" stroke="'+color+'" stroke-width="2"/><path class="trend-gap" d="'+g.bridge+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-dasharray="4 4" opacity=".55"><title>'+gapLabel+'</title></path>'
+  }).join('')
+  return '<section class="trend"><h2>风险趋势</h2><p><span style="color:#365bd3">● 疲劳</span>　<span style="color:#af541f">● 分心</span>　<span style="color:#64758a">┄ '+gapLabel+'</span></p>'+
     '<svg viewBox="0 0 780 132" role="img" aria-label="本次行程的疲劳与分心评分走势">'+
     [0,50,100].map(mark=>'<text x="4" y="'+(120-mark)+'" fill="#57677b" font-size="12">'+mark+'</text><path d="M44 '+(116-mark)+'H768" stroke="#dbe2eb"/>').join('')+
-    '<path d="'+scorePath('f')+'" fill="none" stroke="#365bd3" stroke-width="2"/><path d="'+scorePath('d')+'" fill="none" stroke="#d87939" stroke-width="2"/></svg></section>'
+    scorePaths+qualityMarks+gapMarks+'</svg></section>'
 }
 
 export function reportFilename(trip) {
@@ -43,7 +49,7 @@ export function reportDocument(trip, driver) {
   const driverCode = trip.driverCode || driver?.code || '—'
   const cards = [
     ['有效监测',seconds(observedTicks(trip))],
-    ['预警及高风险',result.alerts + ' 次'],
+    ['总告警（含画面质量）',result.alerts + ' 次'],
     ['其中高风险',events.filter(e=>severity(e)==='高风险').length + ' 次'],
     ['风险时长占比',result.ratio]
   ]
@@ -54,9 +60,9 @@ export function reportDocument(trip, driver) {
     const level=categories.get(name)
     return '<span class="summaryCount '+(level||'')+'">'+escape(name)+' '+value+' 次'+(level?' · '+(level==='danger'?'高风险':'预警'):'')+'</span>'
   }).join(' ')||'本次行程无事件记录。'
-  const rows = events.map(event => '<tr class="'+risk(event)+'"><td>'+escape(dateTime(evidenceAt(event)))+'</td><td>'+escape(event.name)+'</td><td>'+
-    escape(severity(event))+'</td><td>'+seconds(event.len)+'</td><td>'+escape(event.reason||'—')+'</td><td>'+
-    (event.ack?'已确认':'—')+'</td></tr>').join('')
+  const rows = events.map(event => '<tr class="'+risk(event)+'"><td>'+escape(dateTime(evidenceAt(event)))+'</td><td>'+escape(event.name)+(isQualityAlert(event)?' · 监测质量':'')+'</td><td>'+
+    escape(severity(event))+'</td><td>'+seconds(event.len)+'</td><td>'+escape(event.reason||'—')+'</td>'+
+    '</tr>').join('')
   const evidence = images.map(event => '<figure class="'+risk(event)+'"><img alt="'+escape(event.name)+'关键帧" src="'+event.image+
     '"><figcaption>'+escape(event.name)+' · '+escape(severity(event))+' · '+escape(dateTime(evidenceAt(event)))+'</figcaption></figure>').join('')
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -80,8 +86,8 @@ figure{padding:7px;border-radius:6px}figcaption{margin-top:5px}
 <header><h1>驾驶监测报告</h1><p>驾驶员 ${escape(driverName)} · ${escape(driverCode)} · ${escape(trip.source)}${trip.source==='演示回放'?'（模拟数据）':''}${trip.interrupted?'（中断恢复）':''}</p><p>${escape(dateTime(trip.id))} 至 ${escape(dateTime(trip.end))}</p><p>总时长 ${seconds(totalTicks(trip))} · 未判定 ${seconds(Math.max(0,totalTicks(trip)-observedTicks(trip)))}${trip.source==='本机摄像头'&&trip.timing?' · 行为检测可用 '+seconds(trip.yoloValid):''}</p></header>
 <div class="summary">${cards.map(([label,value])=>'<div><small>'+label+'</small><b>'+escape(value)+'</b></div>').join('')}</div>
 ${trend(trip)}
-<h2>事件统计</h2><p>${counts}</p>
-<h2>事件明细</h2>${rows?'<table><thead><tr><th>证据时间</th><th>事件</th><th>等级</th><th>持续</th><th>触发依据</th><th>处置</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>暂无事件。</p>'}
+<h2>事件统计</h2><p>${counts}</p><p>监测质量告警：${events.filter(isQualityAlert).length} 次；属于设备或画面状态，不代表身份未确认期间的个人驾驶行为。</p>
+<h2>事件明细</h2>${rows?'<table><thead><tr><th>证据时间</th><th>事件</th><th>等级</th><th>持续</th><th>触发依据</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>暂无事件。</p>'}
 <h2>告警关键帧</h2>${evidence?'<div class="evidence">'+evidence+'</div>':'<p>本次行程没有已保存的告警关键帧。</p>'}
 <section class="notes"><h2>驾驶建议</h2><p>${escape(result.advice)}</p></section>
 <footer>DMS 驾驶安全中心 · 导出时间 ${escape(dateTime(Date.now()))}</footer></main></body></html>`

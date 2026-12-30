@@ -6,13 +6,60 @@ const unavailable='人脸关键点不可用'
 export const visibilityRules={
  [full]:[800,3000,'画面大面积失去细节，请检查镜头、视频输入和照明'],
  [partial]:[1200,5000,'局部持续缺少细节，疑似镜头遮挡，请检查取景区和光照'],
- [absent]:[1300,4500,'中央区域未确认驾驶员，请检查座位和取景范围'],
+ [absent]:[2000,4500,'持续两秒未检测到可用人脸，请检查座位和取景范围'],
+ ['侧脸观察受限']:[2000,4500,'持续两秒无法可靠观察面部或头姿；可能由极端转头、仰头或取景角度造成，请恢复可识别姿态。不代表驾驶员实际离开座位'] ,
  [covered]:[1000,4000,'面部关键区域不可见，请检查口鼻和眼周是否被遮挡'],
+ ['驾驶员身份未确认']:[2000,Infinity,'画面持续出现单一人脸但未能可靠确认锁定驾驶员，请确认当前驾驶员身份；不归属个人驾驶行为'],
+ ['驾驶员身份观察受限']:[2000,4500,'持续可见人脸但身份或头姿观测受限，请恢复可验证姿态；个人监控暂不判定'],
  [unavailable]:[1300,4500,'已定位到中央人脸，但无法持续跟踪关键点，请检查距离、角度和遮挡'],
  [hair]:[850,4000,'头发与眼周持续重叠，眼部指标无法可靠判断'],
  [eyes]:[900,4000,'眼周持续被其他部位覆盖，请检查眼睛是否清晰可见']
 }
 export const visibilityTypes=Object.keys(visibilityRules)
+export function isQualityAlert(event){return event?.detector==='监测质量'&&visibilityTypes.includes(event.name)}
+// Quality checks operate on the camera/session even when the driver is not verified.
+// Never turn another person's face into a claimed driver feature or unsafe behavior.
+// A clear single face with uncertain/different identity warrants a session supervision reminder,
+// not a claim that somebody else drove. Unknown profiles must be frontal enough to avoid mistaking turns.
+// Mixed unresolved side/ambiguous/frontal frames are one supervision episode. A dedicated
+// mismatch requires 2s in its own class; otherwise 2s unresolved yields the general warning.
+export function identityObservationState(){
+ const limited='驾驶员身份观察受限',mismatch='驾驶员身份未确认'
+ let since=null,kind=null,kindSince=null,last=null,latched=null
+ function reset(){since=kindSince=last=null;kind=latched=null}
+ return {reset,update(issue,at,immediate=false){
+  if(![limited,mismatch].includes(issue)||!Number.isFinite(at)){reset();return {issue:null,ready:false}}
+  if(last!==null&&(at<=last||at-last>750))reset()
+  if(since===null)since=at
+  if(kind!==issue){kind=issue;kindSince=at}
+  last=at
+  if(!latched&&immediate&&issue===limited)latched=limited
+  if(!latched&&at-since>=2000)latched=kind===mismatch&&at-kindSince>=2000?mismatch:limited
+  return {issue:latched||issue,ready:!!latched}
+ }}
+}
+export function identityWarningEligible(status,locked,observation,view){
+ const box=view?.region?.faceBox
+ if(observation?.count!==1||!view?.valid||view.faceCount!==1||view.issue||view.faceBlocked||view.eyeBlocked||!box||![view.yaw,view.pitch,view.roll].every(Number.isFinite))return false
+ if(status?.kind==='match')return status.id!==locked
+ return status?.kind==='unknown'&&Math.abs(view.yaw)<=20&&Math.abs(view.pitch)<=18&&Math.abs(view.roll)<=20
+}
+// A visible but unobservable profile is not driver absence or a personal risk. It receives
+// its own spoken pose-limited reminder after the quality dwell, distinct from actual absence.
+export function poseObservationFallback(view,obs,status,locked,conflict=false){
+ if(conflict||status?.kind==='multiple'||status?.kind==='ambiguous'||status?.kind==='match'&&status.id!==locked||obs?.count>1||view?.faceCount>1)return false
+ if(view?.faceBlocked||view?.eyeBlocked||view?.issue&&![absent,unavailable].includes(view.issue))return false
+ if(view?.valid&&[view.yaw,view.pitch,view.roll].every(Number.isFinite))return false
+ return hasCentralPresence(view)||obs?.count===1
+}
+export function pausedQuality(quality,observation,matched,timely=true){
+ const issue=quality?.issue,global=issue===full||issue===partial
+ const absentOrCovered=observation?.count===0&&(issue===absent||issue===covered)
+ const canUse=timely&&(global||absentOrCovered||matched&&visibilityTypes.includes(issue))
+ return {valid:false,identityPaused:true,behavior:'身份未确认 · 个人监控暂停',issue:canUse?issue:null,
+  faceCount:Number.isInteger(observation?.count)?observation.count:undefined,segmentation:quality?.segmentation,
+  maskAt:canUse?quality?.maskAt:null,eyeBlocked:canUse&&(issue===hair||issue===eyes),faceBlocked:canUse&&(issue===full||issue===covered)}
+}
 // 同时限制取帧到当前的总间隔和结果返回后的可用期。切换画面时丢弃尚未处理完的上一幅图
 export function recentMask(at,captured,received,source,current){
  if(at-captured>=1800||at-received>=900||!source||!current)return false
@@ -34,7 +81,7 @@ export function inspectScene(data,width,height,reference=null){
  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
   const x0=Math.floor(i*width/cols),x1=Math.floor((i+1)*width/cols)
   const y0=Math.floor(j*height/rows),y1=Math.floor((j+1)*height/rows)
-  let sum=0,sq=0,n=0,gradient=0,edges=0,red=0
+  let sum=0,sq=0,n=0,gradient=0,edges=0,red=0,warm=0
   for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){
    const p=(y*width+x)*4
    const b=gray(p)
@@ -44,6 +91,7 @@ export function inspectScene(data,width,height,reference=null){
    gradient+=dx+dy
    if(dx>11||dy>11)edges++
    if(data[p]>55&&data[p]>1.6*Math.max(data[p+1],data[p+2]))red++
+   if(data[p]>48&&data[p]>1.12*data[p+1]&&data[p]>1.18*data[p+2])warm++
    sum+=b;sq+=b*b;n++
   }
   const mean=sum/n,sd=Math.sqrt(Math.max(0,sq/n-mean*mean))
@@ -51,13 +99,15 @@ export function inspectScene(data,width,height,reference=null){
   const soft=gradient<3.8*n&&edges<.018*n
   const lost=previous&&(sd<4||soft&&!previous.soft)&&previous.sd>9&&Math.abs(mean-previous.mean)>24
   const finger=soft&&red>=.90*n
+  const warmSoft=warm>=.70*n&&gradient<5.2*n&&edges<.04*n&&sd<23
+  const warmChanged=!!previous&&warmSoft&&!previous.warmSoft&&previous.sd>8&&(Math.abs(mean-previous.mean)>13||!previous.soft)
   const extreme=(mean<9||mean>249)&&sd<4||finger
   if(mean<16)dark++
   if(mean>242)light++
   if(sd<3)flat++
   if(soft)smooth++
   if(lost)changed++
-  cells.push({mean,sd,extreme,lost,soft,finger})
+  cells.push({mean,sd,extreme,lost,soft,finger,warmSoft,warmChanged})
   total+=mean;squared+=sq/n
  }
  const contrast=Math.sqrt(Math.max(0,squared/size-(total/size)**2))
@@ -137,6 +187,23 @@ export function inspectScene(data,width,height,reference=null){
    if(block.every(cell=>cell.lost&&Math.abs(cell.mean-cells[k].mean)<14))adjacent++
   }
  }
+ // A near-lens fingertip may be pink/orange rather than strongly red, and can be narrow.
+ // Require a connected low-detail warm region plus newly lost baseline texture. Small warm
+ // faces, static walls, and isolated color changes alone do not qualify.
+ if(reference){
+  const visited=new Set()
+  for(let i=0;i<size;i++){
+   if(visited.has(i)||!cells[i].warmSoft)continue
+   const stack=[i];visited.add(i);let count=0,changes=0,edgeTouch=false,centerTouch=false
+   while(stack.length){
+    const k=stack.pop(),x=k%cols,y=Math.floor(k/cols);count++;changes+=+cells[k].warmChanged
+    edgeTouch||=x===0||x===cols-1||y===0||y===rows-1
+    centerTouch||=x>=4&&x<=7&&y>=2&&y<=5
+    for(const q of [x>0?k-1:-1,x<cols-1?k+1:-1,y>0?k-cols:-1,y<rows-1?k+cols:-1])if(q>=0&&!visited.has(q)&&cells[q].warmSoft){visited.add(q);stack.push(q)}
+   }
+   if((edgeTouch&&count>=4&&changes>=3)||(centerTouch&&count>=6&&changes>=4))return {issue:partial,cells}
+  }
+ }
  const loss=adjacent>=5
  return {issue:loss?partial:null,cells}
 }
@@ -146,7 +213,7 @@ export function maskEvidence(classes,width,height,shape){
  const at=(x,y)=>classes[Math.floor(y)*width+Math.floor(x)]
  function eye(a,b){
   const dx=(b.x-a.x)*width,dy=(b.y-a.y)*height
-  let n=0,h=0,obstacle=0,inner=0,lower=0
+  let n=0,h=0,obstacle=0,inner=0,lower=0,handHits=0,handCore=0,coreN=0
   for(let i=1;i<16;i++)for(let j=-3;j<=3;j++){
    const x=a.x*width+i*dx/16-j*dy/15,y=a.y*height+i*dy/16+j*dx/15
    if(x<0||x>=width||y<0||y>=height)continue
@@ -158,10 +225,11 @@ export function maskEvidence(classes,width,height,shape){
     if(j>=0)lower++
    }
    if(k===2||k===4)obstacle++
+   if(k===2)handHits++;if(i>=5&&i<=11&&Math.abs(j)<=1){coreN++;if(k===2)handCore++}
   }
   // 只擦到眼角上方的刘海不提醒。较细的发丝需要伸入眼睛中段或越过眼角连线
   const fringe=n===105&&Math.hypot(dx,dy)>=8&&h>=11&&(inner>=6||lower>=5)
-  return {hair:h/Math.max(1,n),blocked:obstacle/Math.max(1,n),fringe}
+  return {hair:h/Math.max(1,n),blocked:obstacle/Math.max(1,n),fringe,hand:handHits/Math.max(1,n),handCore:handCore/Math.max(1,coreN)}
  }
  const left=shape?.left?eye(...shape.left):null,right=shape?.right?eye(...shape.right):null
  let sk=0,h=0,hand=0,cloth=0,n=0
@@ -185,8 +253,19 @@ export function maskEvidence(classes,width,height,shape){
   const span=a&&b?Math.hypot((b.x-a.x)*width,(b.y-a.y)*height):0
   fringe=span>=26&&Math.abs(center-(a.x+b.x)/2)*width<=span*.16
  }
+ const handPatch=(px,py,sx,sy,includeCloth=false)=>{
+  if(![px,py,sx,sy].every(Number.isFinite))return 0
+  let hit=0,total=0
+  for(let y=Math.max(0,Math.floor((py-sy)*height));y<Math.min(height,(py+sy)*height);y++)
+   for(let x=Math.max(0,Math.floor((px-sx)*width));x<Math.min(width,(px+sx)*width);x++){total++;if(at(x,y)===2||includeCloth&&at(x,y)===4)hit++}
+  return total>=8?hit/total:0
+ }
+ const eyeFinger=[left,right].some(v=>v&&v.hand>=.18&&v.handCore>=.48)
+ const noseHand=shape?handPatch(shape.x,shape.y+ry*.18,rx*.23,ry*.13):0
+ const mouthHand=shape?.mouth?handPatch(shape.mouth.x,shape.mouth.y,rx*.23,ry*.10):0
+ const noseObstacle=shape?handPatch(shape.x,shape.y+ry*.18,rx*.23,ry*.13,true):0,mouthObstacle=shape?.mouth?handPatch(shape.mouth.x,shape.mouth.y,rx*.23,ry*.10,true):0
  return {face:sk/area,head:h/area,hand:hand/area,cloth:cloth/area,
-  hair:Math.max(left?.hair||0,right?.hair||0),eyeCover:Math.max(left?.blocked||0,right?.blocked||0),fringe}
+  hair:Math.max(left?.hair||0,right?.hair||0),eyeCover:Math.max(left?.blocked||0,right?.blocked||0),fringe,eyeFinger,noseHand,mouthHand,noseObstacle,mouthObstacle}
 }
 
 // 跟踪器在眼鼻完全被挡住时仍可能补出关键点，用原图局部纹理核验
@@ -211,14 +290,37 @@ export function featureCover(pixels,width,height,shape){
  return null
 }
 
-export function classifyView(scene,mask,found,faceCount,texture=null){
+// Presence-only evidence from a fresh central segmentation. It can prevent a false "left frame"
+// warning but never authorizes identity, head pose, eye gaze, or personal statistics.
+export function centralPresence(mask,knownShape=false){
+ if(!mask)return false
+ return Number(mask.face)>=.08||Number(mask.head)>=(knownShape?.17:.24)&&Number(mask.hand??0)<.2
+}
+export function hasCentralPresence(view){return !!(view&&(view.faceCount>0||view.presenceHint===true))}
+export function profilePose(pose){return !!(pose&&[pose.yaw,pose.pitch].every(Number.isFinite)&&(Math.abs(pose.yaw)>=38||Math.abs(pose.pitch)>=30))}
+export function classifyView(scene,mask,found,faceCount,texture=null,pose=null){
  if(scene===full)return full
- if(found&&(mask?.hair>=.37||mask?.hairRecent))return hair
  if(scene===partial)return partial
+ // Extreme profile naturally hides the far eye and displaces facial keypoint patches. When
+ // fresh central segmentation corroborates a visible face/head, do not convert this geometry
+ // into a full-face obstruction. A real hand over key areas, or simultaneous nose/mouth
+ // obstacle coverage, still rejects pose; lens full/partial already took priority above.
+ // A fresh, genuine extreme-pose matrix plus central landmarks is not evidence of a physical
+ // obstruction merely because the far eye/nose patch is flat. With no fresh segmentation,
+ // keep pose only (eyes/mouth unavailable) and wait for positive obstruction evidence.
+ if(found&&faceCount===1&&profilePose(pose)&&!mask)return null
+ if(found&&profilePose(pose)&&mask){
+  if(mask.hand>=.04&&(mask.noseHand>=.55||mask.mouthHand>=.55))return covered
+  if(mask.noseObstacle>=.55&&mask.mouthObstacle>=.55&&(mask.hand??0)+(mask.cloth??0)>=.12)return covered
+  if(mask.eyeFinger)return eyes
+  if(mask.face>=.08||mask.head>=.17&&mask.face>=.025&&mask.hand<.12)return null
+ }
+ if(found&&(mask?.hair>=.37||mask?.hairRecent))return hair
  if(texture===covered)return covered
  if(!found&&faceCount)return absent
  if(mask){
-  if(found&&mask.eyeCover>=.48)return eyes
+  if(found&&(mask.eyeCover>=.48||mask.eyeFinger))return eyes
+  if(found&&mask.hand>=.04&&(mask.noseHand>=.55||mask.mouthHand>=.55))return covered
   if(found&&mask.face<.37&&mask.hand+mask.cloth>.45)return covered
   if(found&&mask.fringeConfirmed)return hair
   if(!found&&((mask.head>.075&&mask.face+mask.hand+mask.cloth>.05)||mask.face>.11||mask.hand>.23))return covered
@@ -306,7 +408,7 @@ export function createVisibility(){
  return {
   prepared,
   get device(){return failed?null:device},
-  inspect(video,points,faceCount,at){
+  inspect(video,points,faceCount,at,pose=null){
    if(points){
     const p=i=>({x:points[i].x,y:points[i].y})
     face={left:[p(33),p(133)],right:[p(362),p(263)],mouth:p(13),x:points[1].x,
@@ -324,7 +426,7 @@ export function createVisibility(){
     cells=result.cells
     texture=points?featureCover(pixels,width,height,shape):null
     lastScene=at;scene=result.issue
-    if(points&&!scene)baseline=result.cells
+    if(points&&!scene&&result.cells.filter(c=>c.warmChanged).length<2)baseline=result.cells
     if(ready&&!busy&&at-lastSubmit>=220&&scene!==full){
      busy=true;lastSubmit=at
      pending={shape,at,cells,missing:!points&&!faceCount,tracked:!!points}
@@ -335,8 +437,8 @@ export function createVisibility(){
    usable=!!mask&&recentMask(at,lastMask,received,capturedCells,cells)
    if(!usable){mask=labels=null;lastHair=-Infinity}
    const recent=usable?mask:null
-   const issue=classifyView(scene,recent,Boolean(points),faceCount,texture)
-   return {issue,eyeBlocked:issue===hair||issue===eyes,faceBlocked:issue===covered||issue===full,
+   const issue=classifyView(scene,recent,Boolean(points),faceCount,texture,pose)
+   return {issue,profilePoseOnly:Boolean(points)&&profilePose(pose)&&!issue,presenceHint:!scene&&centralPresence(recent,!!shape),eyeBlocked:issue===hair||issue===eyes,faceBlocked:issue===covered||issue===full,
     maskAt:recent?lastMask:null,segmentation:failed?'不可用':recent?'运行中':ready?'等待画面':'加载中'}
   },
   review(m,location,box){
@@ -356,7 +458,53 @@ export function createVisibility(){
 }
 
 // 监测质量单独计时，未判定期间也能生成一条可追溯的异常事件
+// The live UI has two valid observation paths (verified person or measured anonymous head pose).
+// All other live outcomes share one bounded observation-quality episode, regardless of label flicker.
+// Existing callers without explicit observationAvailable retain their original per-condition logic.
+function observationQualityEvent(s,m,at,n,upgraded){
+ if(typeof m.observationAvailable!=='boolean'||m.stalled||s.source!=='本机摄像头')return undefined
+ let w=s.observationWatch
+ if(w&&(at<=w.last||at-w.last>1500)){delete s.observationWatch;if(s.visibility===w)delete s.visibility;w=null}
+ if(m.observationAvailable){
+  if(!w)return undefined
+  w.last=at;w.recoverySince??=at;w.recovery=(w.recovery||0)+1
+  if(w.recovery>=3&&at-w.recoverySince>=150){delete s.observationWatch;if(s.visibility===w)delete s.visibility;return undefined}
+  // One weak recovered frame cannot clear an already active observation warning.
+  if(w.event){m.issue=w.event.name;s.visibility=w;return w.event}
+  return null
+ }
+ const cause=Object.hasOwn(visibilityRules,m.observationCause)?m.observationCause:Object.hasOwn(visibilityRules,m.issue)?m.issue:'驾驶员身份观察受限'
+ if(!w){w={at,index:n,last:at,cause,causeAt:at,causeIndex:n,counts:Object.create(null),recovery:0,event:null};Object.defineProperty(s,'observationWatch',{value:w,writable:true,configurable:true,enumerable:false})}
+ w.last=at;w.recovery=0;w.recoverySince=null
+ if(w.cause!==cause){w.cause=cause;w.causeAt=at;w.causeIndex=n}
+ w.counts[cause]=(w.counts[cause]||0)+1
+ const span=at-w.at,consistent=at-w.causeAt,rule=visibilityRules[cause]
+ m.issue=cause;s.visibility=w
+ const independent=[full,partial,absent,'驾驶员身份未确认'].includes(cause)
+ // A genuine independent obstruction or identity conflict may start a separate episode; ordinary
+ // side/cover/unknown flicker never repeats the same observation failure.
+ if(w.event&&w.event.name!==cause&&independent&&consistent>=rule[0])w.event=null
+ if(!w.event&&(span>=2000||consistent>=rule[0])){
+  let chosen=cause
+  if(consistent<300||independent&&consistent<rule[0]){
+   const ranked=Object.entries(w.counts).sort((a,b)=>b[1]-a[1]),total=ranked.reduce((sum,x)=>sum+x[1],0)
+   chosen=ranked[0]?.[1]>=total*.65?ranked[0][0]:'侧脸观察受限'
+   if([full,partial,'驾驶员身份未确认',absent].includes(chosen)&&(chosen!==cause||consistent<visibilityRules[chosen][0]))chosen='驾驶员身份观察受限'
+  }
+  const r=visibilityRules[chosen],start=independent&&chosen===cause?w.causeAt:w.at,high=at-start>=r[1],level=high?'高风险':'预警'
+  const event={name:chosen,at:start,index:independent&&chosen===cause?w.causeIndex:w.index,triggerAt:at,triggerIndex:n,alert:true,detector:'监测质量',severity:level,scope:'session-quality',reason:r[2]+'。本项属于监测质量，不判定个人驾驶行为。',metrics:{...m,issue:chosen,at,level}}
+  w.event=event;s.events.push(event)
+ }
+ const event=w.event
+ if(!event)return null
+ m.issue=event.name;w.name=event.name
+ const high=at-event.at>=visibilityRules[event.name][1]
+ if(high&&event.severity!=='高风险'){upgraded(event,at,n);event.metrics={...m,at,level:'高风险'}}
+ event.lastAt=at;event.endIndex=n;event.len=(at-event.at)/100
+ return event
+}
 export function visibilityEvent(s,m,at,n,continuous,upgraded){
+ const unified=observationQualityEvent(s,m,at,n,upgraded);if(unified!==undefined)return unified
  const name=m.issue,rule=Object.hasOwn(visibilityRules,name)?visibilityRules[name]:null
  if(!rule||m.stalled||s.source!=='本机摄像头'){delete s.visibility;return null}
  let track=s.visibility
@@ -364,13 +512,13 @@ export function visibilityEvent(s,m,at,n,continuous,upgraded){
  // 单次分割结果不能独自触发头发遮眼，即使处理线程一度拥堵
  if(name===hair&&m.maskAt!=null&&m.maskAt===track.firstMask)return null
  const span=at-track.at
- if(span<rule[0])return null
+ if(span<rule[0]&&!(m.identityQualityReady&&['驾驶员身份观察受限','驾驶员身份未确认'].includes(name)))return null
  const high=span>=rule[1]
  let event=track.event
  const level=high?'高风险':'预警'
  if(!event){
   event={name,at:track.at,index:track.index,triggerAt:at,triggerIndex:n,alert:true,detector:'监测质量',
-   severity:level,reason:rule[2],metrics:{...m,at,level}}
+   severity:level,scope:'session-quality',reason:rule[2]+(m.identityPaused?'。本项属于监测质量，不判定个人驾驶行为。':''),metrics:{...m,at,level}}
   track.event=event;s.events.push(event)
  }else if(high&&event.severity!=='高风险'){
   upgraded(event,at,n)

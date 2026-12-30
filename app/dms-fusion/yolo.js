@@ -79,7 +79,14 @@ export function driverFrame(result,metrics){
  const boxes=[],unassigned=[]
  const inside=b=>{
   const x=(b.x1+b.x2)/(2*result.w)
-  return region&&x>=region.left&&x<=region.right
+  if(!region||x<region.left||x>region.right)return false
+  if(!metrics?.identityId||metrics.faceCount===1)return true
+  // Multi-face mode: whole object belongs inside a separated region, plus local geometric evidence.
+  if(!region.identitySeparated||b.x1/result.w<region.left||b.x2/result.w>region.right)return false
+  if(b.en==='smoking'||b.en==='drinking')return nearMouth(b,result,region)
+  if(b.en!=='phone'||!region.faceBox)return false
+  const face=region.faceBox,y=(b.y1+b.y2)/(2*result.h)
+  return Math.abs(x-face.x)<=face.w*.8&&Math.abs(y-face.y)<=face.h*.75
  }
  const area=b=>(b.x2-b.x1)*(b.y2-b.y1)
  for(const box of result.boxes){
@@ -414,7 +421,7 @@ export function drawYolo(ctx, frame) {
   ctx.lineWidth = 2
   for (const b of frame.boxes) {
     const pending=b.candidate&&!b.confirmed
-    const x = b.x1 * sx, y = b.y1 * sy, label = `${b.cn}${pending?'待确认':''} ${Math.round(b.p * 100)}%`
+    const x = b.x1 * sx, y = b.y1 * sy, label = `${b.cn}${pending?'待复核':''} ${Math.round(b.p * 100)}%`
     ctx.strokeStyle = ctx.fillStyle = b.en === 'seatbelt' ? '#54efba' : '#ff985a'
     ctx.strokeRect(x, y, (b.x2 - b.x1) * sx, (b.y2 - b.y1) * sy)
     const labelY = Math.max(0, y - 23)

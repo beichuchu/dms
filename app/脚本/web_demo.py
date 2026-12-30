@@ -469,6 +469,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/api/identity":
+            if self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Origin") or self.headers.get("X-DMS-Local") != "1":
+                return self._send(403, b'{"error":"local proxy required"}')
+            try:
+                from driver_identity import inspect_jpeg
+                n=int(self.headers.get("Content-Length","0"))
+                if self.headers.get_content_type() != "image/jpeg" or not 2 <= n <= 2*1024*1024:
+                    raise ValueError()
+                data=self.rfile.read(n)
+                if len(data)!=n:
+                    raise ValueError()
+                result=inspect_jpeg(data)
+                return self._send(200,json.dumps(result,allow_nan=False).encode())
+            except ValueError:
+                return self._send(400,b'{"error":"invalid image"}')
+            except Exception:
+                return self._send(503,b'{"error":"identity unavailable"}')
         if path == "/api/capture":
             return self._handle_capture()
         if path == "/api/segment":

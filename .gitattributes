@@ -18,3 +18,4 @@ env/py/Lib/site-packages/numpy.libs/libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_
 env/py/Lib/site-packages/_polars_runtime_32/_polars_runtime.pyd filter=lfs diff=lfs merge=lfs -text
 app/weights/cpu/dms.bin filter=lfs diff=lfs merge=lfs -text
 app/weights/cpu/runtime/openvino/libs/openvino_intel_cpu_plugin.dll filter=lfs diff=lfs merge=lfs -text
+app/weights/face_recognition_sface_2021dec.onnx filter=lfs diff=lfs merge=lfs -text

@@ -2,21 +2,7 @@ const prefix = '/api/dms/assistant/chatgpt/';
 const usage = 'https://chatgpt.com/settings/usage';
 const transferKey = 'dms-chatgpt-report';
 
-export const connectionMarkup = '<div id="agentConnection" class="stack"><div class="row">' +
-  '<label>回答方式 <select id="assistantProvider"><option value="local">本地报告分析</option>' +
-  '<option value="qwen" disabled>本地Qwen（离线）</option><option value="compatible">自定义API（兼容OpenAI）</option>' +
-  '<option value="chatgpt" disabled>ChatGPT</option><option value="api" disabled>OpenAI API</option></select></label>' +
-  '<label id="chatGPTModels" hidden>模型 <select aria-label="ChatGPT 模型"></select></label></div>' +
-  '<div id="customAPI" hidden><label>接口地址<input id="serviceURL" type="url" maxlength="512" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></label>' +
-  '<label>模型名<input id="serviceModel" maxlength="150" placeholder="填写服务商提供的模型名" autocomplete="off" spellcheck="false"></label>' +
-  '<label>API密钥<input id="serviceKey" type="password" maxlength="4096" placeholder="本机接口可留空" autocomplete="off" spellcheck="false"></label>' +
-  '<button type="button" id="clearService">清空设置</button></div>' +
-  '<div class="row" id="chatGPTOptions"><select id="savedChatGPT" aria-label="已保存的 ChatGPT 账号" hidden></select>' +
-  '<button type="button" id="chatGPTStart" class="primary">Continue with ChatGPT</button>' +
-  '<button type="button" id="chatGPTLogout" hidden>退出 ChatGPT</button>' +
-  '<a href="'+usage+'" target="_blank" rel="noopener noreferrer" id="chatGPTUsage" hidden>管理 ChatGPT 用量</a>' +
-  '</div><small id="assistantConnectionStatus" role="status">正在检查连接</small></div>';
-
+export const connectionMarkup='<div id="agentConnection" class="stack"><div class="row connectionToolbar"><label>回答方式 <select id="assistantProvider"><option value="qwen">本地Qwen（离线）</option><option value="api">OpenAI（在线）</option></select></label><button type="button" id="onlineToggle" aria-expanded="false" aria-controls="onlineOptions" hidden>在线设置 <span id="onlineToggleState" class="chip"></span><span class="connectionChevron" aria-hidden="true">▾</span></button></div><div id="onlineOptions" class="stack" hidden><div class="row"><label>在线连接方式 <select id="onlineConnection"><option value="chatgpt">登录 ChatGPT（套餐授权）</option><option value="api">OpenAI API Key</option></select></label><span class="chip" id="onlineAccountState">尚未验证</span></div><div id="chatGPTOptions" class="stack" hidden><div class="row"><select id="savedChatGPT" aria-label="已保存的ChatGPT连接" hidden></select><button type="button" class="primary" id="chatGPTStart">Continue with ChatGPT</button><button type="button" id="chatGPTLogout" hidden>退出连接</button><a id="chatGPTUsage" href="'+usage+'" target="_blank" rel="noopener noreferrer" hidden>管理 ChatGPT 用量</a></div><label id="chatGPTModels" hidden>模型 <select aria-label="ChatGPT 模型"></select></label></div><p id="apiKeyInfo" class="muted" hidden>使用项目本机 OPENAI_API_KEY（环境变量或 app/.env），与ChatGPT套餐授权区分。不在此页面输入或保存密钥。</p></div><small id="assistantConnectionStatus" role="status">正在检查本机配置</small></div>';
 const outcomes = {
   connected:'ChatGPT 已授权。选择 ChatGPT 回答方式后可开始云端问答。',
   denied:'当前账号未授予 ChatGPT 套餐用量权限。',
@@ -45,122 +31,66 @@ async function get(path) {
   return response.json();
 }
 
-const reportPrivacy = '云端会收到你的问题和匿名行程摘要。';
-
-export async function bindConnection(root, preferences, selection) {
-  const find = key => root.querySelector('#'+key);
-  const provider = find('assistantProvider'), models = find('chatGPTModels'), model = models.querySelector('select');
-  const saved = find('savedChatGPT'), start = find('chatGPTStart'), logout = find('chatGPTLogout');
-  const manage = find('chatGPTUsage'), status = find('assistantConnectionStatus');
-  const url = find('serviceURL'), serviceModel = find('serviceModel'), key = find('serviceKey');
-  // 仅存在当前页面内存中，返回助手时重新填充。设置不会写入浏览器或报告
-  const settings = preferences.settings ??= {url:'',model:'',key:''};
-  url.value = settings.url;
-  serviceModel.value = settings.model;
-  key.value = settings.key;
-  url.oninput = () => {
-    if (url.value !== settings.url) key.value = settings.key = '';
-    settings.url = url.value;
-  };
-  serviceModel.oninput = () => { settings.model = serviceModel.value; };
-  key.oninput = () => { settings.key = key.value; };
-  find('clearService').onclick = () => {
-    url.value = settings.url = serviceModel.value = settings.model = key.value = settings.key = '';
-    url.focus();
-  };
-  const exactLoopback = location.hostname === '127.0.0.1';
-  let connected = false;
-  function showStatus() {
-    models.hidden = provider.value !== 'chatgpt';
-    find('customAPI').hidden = provider.value !== 'compatible';
-    find('chatGPTOptions').hidden = ['qwen','compatible'].includes(provider.value);
-    const badge = root.closest('section')?.querySelector('#agentMode');
-    if (badge) badge.textContent = provider.selectedOptions[0].textContent;
-    if (provider.value === 'qwen') status.textContent = '优先使用本机GPU，无法使用时自动切换至CPU。统计由系统计算，模型根据模拟问答微调，解读请结合事件证据复核。';
-    else if (provider.value === 'compatible') status.textContent = '支持HTTPS基础地址或完整的/chat/completions地址，本机可用HTTP。提问时仅发送问题与匿名行程摘要，请确认服务商可信。密钥只保留在页面内存中，刷新或修改地址后清除。';
-    else if (preferences.message) status.textContent = preferences.message;
-    else if (provider.value !== 'local') status.textContent = reportPrivacy;
-    else if (connected) status.textContent = 'ChatGPT 已连接。';
-    else if (!exactLoopback) status.textContent = '请在 127.0.0.1 打开 DMS 以使用 ChatGPT 登录。';
-    else status.textContent = '可登录 ChatGPT 后使用套餐内云端回答。';
+export const preferredProvider=value=>value==='api'?'api':'qwen'
+export async function bindConnection(root,preferences,selection={}){
+ const find=key=>root.querySelector('#'+key)
+ const provider=find('assistantProvider'),method=find('onlineConnection'),status=find('assistantConnectionStatus'),online=find('onlineOptions'),toggle=find('onlineToggle'),toggleState=find('onlineToggleState')
+ const chatOptions=find('chatGPTOptions'),models=find('chatGPTModels'),model=models.querySelector('select'),saved=find('savedChatGPT'),start=find('chatGPTStart'),logout=find('chatGPTLogout'),manage=find('chatGPTUsage'),state=find('onlineAccountState')
+ if(!provider||!status)return
+ let availability=null,connected=null,busy=false,catalogLoaded=false,expanded=false
+ const loopback=location.hostname==='127.0.0.1'
+ provider.value=preferences.provider=preferredProvider(preferences.provider)
+ method.value=preferences.connection=preferences.connection==='api'?'api':'chatgpt'
+ model.onchange=()=>{preferences.model=model.value}
+ function showStatus(){
+  const isOnline=provider.value==='api',isChat=isOnline&&method.value==='chatgpt'
+  toggle.hidden=!isOnline;toggle.setAttribute('aria-expanded',String(isOnline&&expanded));online.hidden=!isOnline||!expanded;status.hidden=isOnline&&!expanded;chatOptions.hidden=!isChat;find('apiKeyInfo').hidden=!isOnline||isChat
+  const badge=root.closest('section')?.querySelector('#agentMode')
+  if(badge)badge.textContent=isOnline?(isChat?'ChatGPT 在线授权':'OpenAI API（远程）'):'本地Qwen（离线）'
+  if(!isOnline){status.textContent=availability===null?'正在检查本机 Qwen。':availability.qwenAvailable?'使用本地Qwen，报告事实由系统计算。':'本地Qwen暂不可用，仍显示内置报告事实。';return}
+  if(!isChat){
+   state.textContent=availability?.configured?'API Key 已配置':'API Key 未配置';toggleState.textContent=availability===null?'检查中':availability.configured?'已配置':'未配置'
+   status.textContent=availability?.configured?'已配置独立 OpenAI API。提问时仅发送脱敏问题和必要统计。':'OpenAI API 尚未配置密钥。可改用登录 ChatGPT 授权；API Key 与ChatGPT套餐不是同一账单。'
+   return
   }
-  provider.onchange = () => {
-    preferences.provider = provider.value;
-    preferences.message = '';
-    showStatus();
-    if (provider.value === 'chatgpt') loadChatGPTModels();
-  };
-  if (preferences.provider === 'compatible') provider.value = 'compatible';
-  showStatus();
-  model.onchange = () => { preferences.model = model.value; };
-  start.onclick = () => {
-    if (!exactLoopback) return;
-    try { sessionStorage.setItem(transferKey, JSON.stringify(selection)); } catch {}
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = prefix + 'start' + (saved.value ? '?account='+encodeURIComponent(saved.value) : '');
-    document.body.append(form);
-    form.submit();
-  };
-  logout.onclick = async () => {
-    logout.disabled = true;
-    try {
-      const response = await fetch(prefix+'logout', {method:'POST',signal:AbortSignal.timeout(29000)});
-      if (!response.ok) throw Error();
-      const {revoked} = await response.json();
-      connected = false;
-      logout.hidden = manage.hidden = true;
-      provider.querySelector('[value=chatgpt]').disabled = true;
-      if (provider.value === 'chatgpt') provider.value = preferences.provider = 'local';
-      preferences.message = revoked ? '已退出 DMS 的 ChatGPT 连接。' :
-        '已在本机退出。请在 ChatGPT 设置中确认应用授权已撤销。';
-    } catch {
-      preferences.message = '退出请求失败，请重试。';
-    } finally {
-      logout.disabled = false;
-      showStatus();
-    }
-  };
-  start.disabled = !exactLoopback;
-  const [session, api] = await Promise.all([
-    exactLoopback ? get(prefix+'status').catch(()=>null) : null,
-    get('/api/dms/assistant/openai/status').catch(()=>null),
-  ]);
-  if (!root.isConnected) return;
-  provider.querySelector('[value=qwen]').disabled = !api?.qwenAvailable;
-  if (preferences.provider === 'qwen' && api?.qwenAvailable) provider.value = 'qwen';
-  provider.querySelector('[value=api]').disabled = !api?.configured;
-  if (preferences.provider === 'api' && api?.configured) provider.value = 'api';
-  connected = session?.configured === true;
-  if (session?.accounts?.length) {
-    saved.hidden = false;
-    saved.replaceChildren(new Option('添加 ChatGPT 账号',''), ...session.accounts.map(
-      (account,i)=>new Option(account.email || 'ChatGPT 账号 '+(i+1),account.clientId)));
-    saved.value = session.active ?? '';
-  }
-  logout.hidden = manage.hidden = !session?.active;
-  showStatus();
-  if (connected) {
-    provider.querySelector('[value=chatgpt]').disabled = false;
-    if (preferences.provider === 'chatgpt') {
-      provider.value = 'chatgpt';
-      showStatus();
-      await loadChatGPTModels();
-    }
-  }
-  // 本地分析和离线Qwen无需向外部服务查询模型清单
-  async function loadChatGPTModels() {
-    if (model.options.length || model.disabled) return;
-    model.disabled = true;
-    const catalog = await get(prefix+'models').catch(()=>null);
-    model.disabled = false;
-    if (!root.isConnected || !connected) return;
-    if (!catalog?.models?.length) {
-      if (provider.value === 'chatgpt') status.textContent = '暂时无法读取可用模型，可以尝试重新登录ChatGPT。';
-      return;
-    }
-    model.replaceChildren(...catalog.models.map(item=>new Option(item.name,item.id)));
-    if ([...model.options].some(item => item.value === preferences.model)) model.value = preferences.model;
-    showStatus();
-  }
+  state.textContent=connected?.configured?'套餐授权已连接':connected===null?'等待检查':'尚未授权';toggleState.textContent=connected?.configured?'已连接':connected===null?'检查中':'未连接'
+  start.disabled=!loopback||busy;logout.hidden=manage.hidden=!connected?.configured
+  models.hidden=!connected?.configured||!catalogLoaded
+  status.textContent=preferences.message||(!loopback?'请在127.0.0.1打开本机DMS后登录。':connected?.configured?(catalogLoaded?'已连接ChatGPT授权，提问时使用所选模型及匿名报告统计。':'ChatGPT授权已连接，正在读取可用模型。'):connected===null?'正在检查本机ChatGPT授权…':'请本人通过Continue with ChatGPT登录并授权套餐用量。')
+ }
+ async function checkChat(){
+  if(provider.value!=='api'||method.value!=='chatgpt'||!loopback||busy)return
+  busy=true;showStatus()
+  try{
+   connected=await get(prefix+'status').catch(()=>({configured:false,accounts:[]}))
+   if(!root.isConnected)return
+   if(Array.isArray(connected.accounts)&&connected.accounts.length){
+    saved.replaceChildren(new Option('添加ChatGPT账号',''),...connected.accounts.map((item,i)=>new Option(item.email||'ChatGPT连接 '+(i+1),item.clientId)))
+    saved.value=connected.active??'';saved.hidden=false
+   }else saved.hidden=true
+   if(connected.configured&&!catalogLoaded&&provider.value==='api'&&method.value==='chatgpt'){
+    const catalog=await get(prefix+'models').catch(()=>null)
+    if(!root.isConnected)return
+    if(catalog?.models?.length){model.replaceChildren(...catalog.models.map(item=>new Option(item.name,item.id)));if([...model.options].some(x=>x.value===preferences.model))model.value=preferences.model;catalogLoaded=true}
+    else preferences.message='授权已连接，但暂时无法读取模型，请稍后重试或重新登录。'
+   }
+  }finally{busy=false;if(root.isConnected)showStatus()}
+ }
+ toggle.onclick=()=>{expanded=!expanded;showStatus()}
+ provider.onchange=()=>{preferences.provider=preferredProvider(provider.value);if(provider.value!=='api')expanded=false;preferences.message='';showStatus();checkChat()}
+ method.onchange=()=>{preferences.connection=method.value;preferences.message='';showStatus();checkChat()}
+ start.onclick=()=>{
+  if(!loopback||provider.value!=='api'||method.value!=='chatgpt')return
+  try{sessionStorage.setItem(transferKey,JSON.stringify(selection))}catch{}
+  const form=document.createElement('form');form.method='POST';form.action=prefix+'start'+(saved.value?'?account='+encodeURIComponent(saved.value):'');document.body.append(form);form.submit()
+ }
+ logout.onclick=async()=>{
+  if(!connected?.configured||busy)return
+  busy=true;logout.disabled=true
+  try{const response=await fetch(prefix+'logout',{method:'POST',signal:AbortSignal.timeout(29000)});if(!response.ok)throw Error();const {revoked}=await response.json();connected={...connected,configured:false,active:null};catalogLoaded=false;model.replaceChildren();preferences.message=revoked?'已退出本机ChatGPT连接。':'已退出本机连接；可在ChatGPT设置确认授权。'}
+  catch{preferences.message='退出连接失败，请重试。'}finally{busy=false;logout.disabled=false;showStatus()}
+ }
+ showStatus()
+ availability=await get('/api/dms/assistant/openai/status').catch(()=>({configured:false,qwenAvailable:false}))
+ if(root.isConnected){showStatus();checkChat()}
 }

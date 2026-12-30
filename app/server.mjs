@@ -177,6 +177,22 @@ async function handleReviewApi(req, res) {
   sendJson(res, 200, { review: record });
 }
 
+async function handleIdentity(req,res) {
+ if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['x-dms-identity']!=='1'||req.headers['content-type']!=='image/jpeg')
+   return sendJson(res,403,{error:'Local same-origin identity request required'});
+ const length=Number(req.headers['content-length']);
+ if(!Number.isInteger(length)||length<2||length>2*1024*1024)return sendJson(res,400,{error:'Invalid image length'});
+ const chunks=[];let received=0;
+ for await(const chunk of req){received+=chunk.length;if(received>length)return sendJson(res,400,{error:'Invalid image length'});chunks.push(chunk)}
+ const jpeg=Buffer.concat(chunks);
+ if(received!==length||jpeg[0]!==255||jpeg[1]!==216)return sendJson(res,400,{error:'Invalid JPEG'});
+ try {
+ const response=await fetch('http://127.0.0.1:'+YOLO_PORT+'/api/identity',{method:'POST',headers:{'content-type':'image/jpeg','x-dms-local':'1'},body:jpeg,redirect:'error',signal:AbortSignal.timeout(3000)});
+ if(!response.ok)return sendJson(res,response.status===400?400:503,{error:'Identity service unavailable'});
+ return sendJson(res,200,await response.json());
+ }catch{return sendJson(res,503,{error:'Identity service unavailable'})}
+}
+
 async function handleYoloApi(req, res, segment) {
   if (req.method !== 'POST') {
     res.setHeader('allow', 'POST');
@@ -299,6 +315,7 @@ const server = createServer((req, res) => {
     return;
   }
   const pathname = (req.url ?? '').split('?')[0];
+  if (pathname === '/api/dms/identity') { handleIdentity(req,res).catch(()=>{if(!res.headersSent)sendJson(res,503,{error:'Identity unavailable'});else res.destroy()});return; }
   if (pathname === '/api/dms/yolo/detect' || pathname === '/api/dms/yolo/segment') {
     handleYoloApi(req, res, pathname.endsWith('/segment')).catch(() => {
       if (!res.headersSent) sendJson(res, 500, { error: 'Could not process YOLO frame' });

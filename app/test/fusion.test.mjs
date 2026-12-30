@@ -120,7 +120,7 @@ test('闭眼由预警升级时保留初次确认、原图与首次证据',()=>{
 
 test('并发高风险不能把单独的视线预警一并升级',()=>{
  const t=trip()
- for(let i=0;i<=12;i++)measure(t,face({gaze:'偏离',yoloAlerts:[{name:'手机使用',severity:'高风险'}]}),t.id+i*100)
+ for(let i=0;i<=12;i++)measure(t,face({gaze:'偏离',irisLeft:.68,irisRight:.68,eyeLeft:.31,eyeRight:.31,yoloAlerts:[{name:'手机使用',severity:'高风险'}]}),t.id+i*100)
  assert.equal(t.last.level,'高风险')
  assert.equal(t.events.find(e=>e.name==='视线离开').severity,'预警')
  assert.ok(flaggedMetrics(t).has('行为识别'))

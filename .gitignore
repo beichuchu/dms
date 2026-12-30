@@ -1,0 +1,19 @@
+# Local runtime, diagnostics, test browser profiles and personal data. Never publish these.
+/cache/
+/data/
+/.data/
+/app/.data/
+/app/data/
+/.env
+/.env.local
+/app/.env
+/app/.env.local
+/.dms-local/
+/.dms-deps/
+/.venv/
+/.venv_yolo/
+/node_modules/
+/*.log
+
+# This developer-only convenience launcher contains machine-specific paths.
+/启动main源码.cmd
