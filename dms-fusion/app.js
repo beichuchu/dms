@@ -2,6 +2,7 @@ import {session,measure,demo,camera,loadFace,overlay,stats,types,flaggedMetrics}
 import {intent} from './intent.js'
 import {driverUI} from './drivers.js'
 import {weekly} from './weekly.js'
+import {createBehaviorAlerts} from './behavior-alerts.js'
 const $=q=>document.querySelector(q),id=k=>$('#'+k),html=(k,v)=>{if(id(k)&&id(k).innerHTML!==v)id(k).innerHTML=v}
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const clock=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false}),date=t=>new Date(t).toLocaleDateString('zh-CN')+' '+clock(t)
@@ -9,35 +10,31 @@ const duration=n=>Math.floor(Math.round(n)/600)+' 分 '+(Math.round(n)%600/10).t
 const metric=(o,flags,urgent)=>Object.entries(o).map(([k,v])=>'<div'+(flags?.has(k)?' class="flagged'+(urgent?' urgent':'')+'"':'')+'><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')
 const btn=(label,action,cls='')=>'<button class="'+cls+'" data-action="'+action+'">'+label+'</button>'
 const source=id('source'),video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d')
-let audioContext,soundOn=false,tones=[]
-async function soundReady(){
- audioContext??=new AudioContext()
- await audioContext.resume()
+const alerts=createBehaviorAlerts(),soundButton=id('alarmSound'),testAlarm=id('testAlarm')
+function updateSoundControls(){
+ soundButton.textContent='预警声音：'+(alerts.enabled?'开启':'关闭')
+ soundButton.setAttribute('aria-pressed',String(alerts.enabled))
+ testAlarm.hidden=!alerts.enabled||run||source.disabled
 }
-function silence(){for(const tone of tones){try{tone.stop()}catch{}}tones=[]}
-function alarmTone(high=false){
- if(!soundOn||audioContext?.state!=='running')return
- silence()
- const start=audioContext.currentTime
- const count=high?3:2,spacing=high?.19:.3,length=high?.13:.2
- for(let i=0;i<count;i++){
-  const osc=audioContext.createOscillator(),gain=audioContext.createGain(),at=start+i*spacing
-  osc.frequency.value=high?(i%2?1320:1100):740
-  gain.gain.setValueAtTime(0,at)
-  gain.gain.linearRampToValueAtTime(.12,at+.025)
-  gain.gain.exponentialRampToValueAtTime(.001,at+length)
-  osc.connect(gain).connect(audioContext.destination)
-  osc.start(at);osc.stop(at+length+.02);tones.push(osc)
- }
+function soundUnavailable(){
+ alerts.disable();updateSoundControls();notice('预警声音不可用，请检查浏览器和设备音频设置。')
 }
-id('alarmSound').onclick=async()=>{
- if(soundOn){soundOn=false;silence()}
- else{
-  try{await soundReady();soundOn=true;alarmTone()}
-  catch{notice('无法启用声音，请检查设备音频权限。');return}
- }
- id('alarmSound').textContent='预警声音：'+(soundOn?'开启':'关闭')
- id('alarmSound').setAttribute('aria-pressed',String(soundOn))
+soundButton.onclick=async()=>{
+ soundButton.disabled=true
+ try{
+  if(alerts.enabled)alerts.disable()
+  else{
+   await alerts.enable()
+   if(!run&&!source.disabled)alerts.preview()
+  }
+ }catch{soundUnavailable()}
+ finally{soundButton.disabled=false;updateSoundControls()}
+}
+testAlarm.onclick=async()=>{
+ try{
+  await alerts.resume()
+  if(alerts.enabled&&!run&&!source.disabled&&!alerts.preview(true))soundUnavailable()
+ }catch{soundUnavailable()}
 }
 let s=session('本机摄像头',true),historyList=[],page,run=false,paused=false,filter=0,stream,timer,serial=0,review,db,player,chat=[],selected
 source.selectedIndex=1
@@ -117,7 +114,17 @@ function row(e,i,action='event'){
  return '<button class="event" data-action="'+action+i+'"><i class="'+(e.alert?'hot':'')+'"></i><span><b>'+esc(e.name)+'</b><small>'+clock(e.at)+'　·　'+(e.len/10).toFixed(1)+' 秒</small></span>'+chip(e.ack?'已确认':e.alert?'预警':'普通事件',e.alert&&!e.ack)+' ›</button>'
 }
 function details(m){return m.valid?{'疲劳评分':m.fatigue.toFixed(2),'分心评分':m.distraction.toFixed(2),'EAR':m.ear.toFixed(3),'MAR':m.mar.toFixed(3),'PERCLOS':(100*m.perclos).toFixed(1)+'%','俯仰 / 偏航 / 侧倾':[m.pitch,m.yaw,m.roll].map(x=>Math.round(x)+'°').join(' / '),'视线方向':m.gaze,'行为识别':m.behavior}:{}}
+function activeRisks(t){
+ const m=t.last
+ if(!m.valid)return []
+ if(!t.remote)return Object.keys(t.active)
+ return [...new Set([
+  ...(Array.isArray(m.activeAlerts)?m.activeAlerts:[]),
+  ...t.events.filter(e=>e.alert&&e.at<=m.at&&e.at+e.len*100>m.at).map(e=>e.name)
+ ])]
+}
 function render(){
+ updateSoundControls()
  id('identity').textContent=driver?driver.name+' · '+driver.code+'　⌄':'选择驾驶员'
  id('identity').disabled=run||source.disabled||id('start').hidden
  id('cameraWaiting').hidden=run
@@ -132,15 +139,12 @@ function render(){
  html('latency',m.valid?(s.personalized?'个人校准 · ':'')+s.source+' · '+m.ms+' ms':'暂无数据');html('runtime',duration(s.n))
  id('pause').hidden=true
  html('pause',s.preview?'▶　播放示例':paused?'▶　继续回放':'Ⅱ　暂停回放')
- const currentRisks=!run||!m.valid?[]:s.remote?[
-  ...(Array.isArray(m.activeAlerts)?m.activeAlerts:[]),
-  ...s.events.filter(e=>e.alert&&e.at<=m.at&&e.at+e.len*100>m.at).map(e=>e.name)
- ]:Object.keys(s.active)
- const frameRisks=[...new Set(currentRisks)]
+ const frameRisks=run&&!paused?activeRisks(s):[]
  const frameAlert=id('frameAlert')
  frameAlert.hidden=!frameRisks.length
- frameAlert.dataset.level=m.level==='高风险'?'danger':'warning'
- html('frameAlert',frameRisks.length?'<span class="alertIcon" aria-hidden="true">!</span><div><strong>'+esc(frameRisks.join(' · '))+'</strong><small>'+(m.level==='高风险'?'高风险':'预警')+' · 请关注驾驶安全</small></div>':'')
+ const urgentFrame=m.level==='高风险'||frameRisks.includes('持续闭眼')
+ frameAlert.dataset.level=urgentFrame?'danger':'warning'
+ html('frameAlert',frameRisks.length?'<span class="alertIcon" aria-hidden="true">!</span><div><strong>'+esc(frameRisks.join(' · '))+'</strong><small>'+(urgentFrame?'高风险':'预警')+' · 请关注驾驶安全</small></div>':'')
  const evt=s.events.findLast(e=>e.alert&&!e.ack)
  html('level',chip(m.level||'未判定',m.valid&&m.level!=='正常'))
  if(evt)id('risk').dataset.alert=evt.metrics.level==='高风险'?'danger':'warning'
@@ -351,24 +355,26 @@ async function remote(t,token){
  return m
 }
 function release(){
+ alerts.reset()
  clearTimeout(timer);serial++;stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null
 }
 function stop(){
- silence();release();run=false;paused=false;source.disabled=false
+ release();run=false;paused=false;source.disabled=false
  s.end=Date.now();s.preview=false;archive.unshift(s);historyList.unshift(s);persist(s);selected=s;location.hash='reports';if(page==='reports')reports()
  render()
 }
 async function begin(preview=false){
  if(!driver||run||source.disabled)return
  generation++;chat=[]
- if(soundOn){try{await soundReady()}catch{notice('提示音不可用。')}}
  notice('');const mode=source.selectedIndex,token=++serial
  source.disabled=id('start').disabled=true;html('start','正在连接…')
+ updateSoundControls();alerts.reset()
  const t=session(source.value,preview);t.remote=mode===2
  t.driverId=driver.id;t.driverName=driver.name;t.driverCode=driver.code
  t.personalized=mode===1&&!!driver.ref
  try{
-  let first
+  try{await alerts.resume()}catch{soundUnavailable()}
+  let first,eventCursor=0
   if(mode===1){
    stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});video.srcObject=stream
    await Promise.all([video.play(),loadFace()])
@@ -387,11 +393,12 @@ async function begin(preview=false){
      if(mode===1&&stream.getVideoTracks()[0].readyState==='ended')throw Error('摄像头已断开')
      const m=mode===0?demo(t.n):mode===1?camera(video,ctx,id('marks').checked):first||await remote(t,token)
      first=null;if(serial!==token)return
-     const count=t.events.length
      measure(t,m,Date.now(),t.personalized?driver.ref:null)
-     const pending=t.events.filter((e,i)=>i>=count&&e.alert)
-     if(pending.length)alarmTone(m.level==='高风险'||pending.some(e=>e.metrics?.level==='高风险'))
-     if(pending.length){
+     const pending=t.events.slice(eventCursor).filter(e=>e.alert)
+     eventCursor=t.events.length
+     const fresh=t.remote?pending.filter(e=>e.at<=m.at&&e.at+e.len*100+1000>=m.at):pending
+     try{alerts.update(m.valid?fresh:[],activeRisks(t),m.at)}catch{soundUnavailable()}
+     if(pending.length&&!t.remote){
       try{
        const image=await snapshot(mode)
        if(serial!==token)return
@@ -408,6 +415,6 @@ async function begin(preview=false){
  finally{id('start').disabled=false}
 }
 id('start').onclick=()=>run?stop():drivers.confirm(true)
-id('pause').onclick=()=>{if(!run){source.selectedIndex=0;drivers.confirm(true)}else{paused=!paused;render()}}
+id('pause').onclick=()=>{if(!run){source.selectedIndex=0;drivers.confirm(true)}else{paused=!paused;if(paused)alerts.reset();render()}}
 window.addEventListener('pagehide',()=>{drivers.exit();release()})
 route()
