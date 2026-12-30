@@ -50,6 +50,19 @@
   #msg{margin-top:10px;font-size:12.5px;color:var(--warn);min-height:18px;white-space:pre-wrap}
   footer{padding:6px 18px 18px;color:var(--dim);font-size:12px}
   #drop.drag{outline:2px dashed var(--accent);outline-offset:-6px}
+  .btn.rec{background:#c0392b;border-color:#c0392b;color:#fff}
+  .btn.rec:hover{background:#d0453a;border-color:#d0453a}
+  .btn.rec.on{background:#2b3240;border-color:#e74c3c;color:#ff9a9a}
+  #drop.recording{outline:2px solid var(--bad);outline-offset:-2px}
+  .rec-badge{position:absolute;left:12px;top:12px;z-index:5;background:rgba(192,57,43,.93);
+      color:#fff;font-size:12px;padding:4px 12px;border-radius:20px;
+      display:none;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+  .rec-badge.on{display:flex}
+  .rec-badge i{width:8px;height:8px;border-radius:50%;background:#fff;display:inline-block;
+      animation:recblink 1s infinite}
+  @keyframes recblink{50%{opacity:.25}}
+  #recState{font-size:12px;color:var(--dim);line-height:1.6;margin-top:8px;word-break:break-all}
+  .rec-tip{font-size:11.5px;color:var(--dim);line-height:1.65}
 </style>
 </head>
 <body>
@@ -68,6 +81,7 @@
     <video id="video" autoplay playsinline muted style="display:none"></video>
     <img id="still" style="display:none" alt="">
     <canvas id="overlay"></canvas>
+    <div class="rec-badge" id="recBadge"><i></i><span id="recText">录制中</span></div>
     <div class="hint" id="hint">
       <b>摄像头未开启</b>
       <div>点右上角「启动摄像头」。<br>也可以把一张图片直接拖到这个区域做静态检测。</div>
@@ -75,6 +89,19 @@
   </div>
 
   <aside>
+    <div class="panel">
+      <h2>打电话专项采集（录制）</h2>
+      <div class="row" style="margin:0 0 8px">
+        <button class="btn rec" id="btnRec" style="flex:1">● 开始录制</button>
+      </div>
+      <div class="rec-tip">
+        点「开始录制」自动开启摄像头并持续录，再点一次结束。<br>
+        每 1 秒采 10 帧（0.1 s 一帧），自动存到 <b>数据集/webcam/&lt;批次&gt;_call</b>，<br>
+        录完到 <a href="http://127.0.0.1:8010/" target="_blank" style="color:var(--accent)">标注页 8010</a> 刷新即可标注。
+      </div>
+      <div id="recState"></div>
+    </div>
+
     <div class="panel">
       <h2>实时指标</h2>
       <div class="stats">
@@ -162,6 +189,10 @@ const chkFilt = document.getElementById("chkFilt");
 const chkDedup = document.getElementById("chkDedup");
 const thrTip = document.getElementById("thrTip");
 const btnCap = document.getElementById("btnCap");
+const btnRec = document.getElementById("btnRec");
+const recState = document.getElementById("recState");
+const recBadge = document.getElementById("recBadge");
+const recText = document.getElementById("recText");
 
 const grab = document.createElement("canvas");
 const gctx = grab.getContext("2d");
@@ -170,6 +201,14 @@ let stream = null, running = false, busy = false;
 let lastT = 0, fps = 0, smoothFps = 0;
 let lastBoxes = [], lastData = null;
 let mode = "idle";           // idle | live | still
+
+/* 打电话专项录制状态 */
+const REC_FPS = 10;
+let recActive = false, recBatch = "", recDir = "", recStart = 0;
+let recTimer = null, recUiTimer = null, recNextAt = 0;
+let recSeq = 0, recSaved = 0, recFailed = 0, recDropped = 0, recInflight = 0;
+const recCanvas = document.createElement("canvas");
+const recCtx = recCanvas.getContext("2d");
 
 function setMsg(t, color){ msg.textContent = t || ""; msg.style.color = color || "var(--warn)"; }
 function conf(){ return parseInt(rngConf.value,10)/100; }
@@ -226,6 +265,7 @@ async function startCam(deviceId){
 }
 
 function stopCam(){
+  if (recActive) stopRec();
   running = false; mode = "idle";
   if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
   btnCam.textContent = "启动摄像头"; btnCam.classList.remove("stop");
@@ -342,7 +382,7 @@ const _origStats = setStats;
 setStats = function(data, rtt){ if (data && data.ms !== undefined) fpsCount++; _origStats(data, rtt); };
 
 /* ---------- 采集样本（供后续域适配微调） ---------- */
-async function nowBatch(){
+function nowBatch(){
   const d = new Date(), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
@@ -373,6 +413,98 @@ async function captureFrames(tag, n){
   else setMsg(`已采集 ${ok}/${blobs.length} 帧 → ${savedDir || ("数据集/webcam/" + batch + "_" + tag + "/images")}`, "var(--ok)");
 }
 btnCap.onclick = () => captureFrames("neg", 10);
+
+/* ---------- 打电话专项：持续录制（10 帧/秒，按批次建文件夹） ---------- */
+function recClock(){
+  const s = Math.floor((performance.now() - recStart) / 1000);
+  return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+}
+function updateRecUI(){
+  if (recActive){
+    recBadge.classList.add("on");
+    recText.textContent = "录制中 " + recClock() + " · 已存 " + recSaved + " 帧";
+    btnRec.textContent = "■ 结束录制";
+    btnRec.classList.add("on");
+    recState.textContent = "正在录到 数据集/webcam/" + recBatch + "_call（10 帧/秒）…";
+  } else {
+    recBadge.classList.remove("on");
+    btnRec.textContent = "● 开始录制";
+    btnRec.classList.remove("on");
+  }
+}
+function recGrab(){
+  if (!recActive || video.readyState < 2) return;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const w = 640, h = Math.round(vh * w / vw);
+  recCanvas.width = w; recCanvas.height = h;
+  recCtx.drawImage(video, 0, 0, w, h);
+  const seq = recSeq++;
+  recInflight++;
+  recCanvas.toBlob(async (blob) => {
+    try{
+      if (!blob){ recFailed++; return; }
+      const url = `api/capture?tag=call&batch=${encodeURIComponent(recBatch)}&seq=${String(seq).padStart(5,"0")}`;
+      const r = await fetch(url, {method:"POST", body:blob});
+      if (r.ok){ recSaved++; try{ const j = await r.json(); if (j.dir) recDir = j.dir; }catch(e){} }
+      else recFailed++;
+    }catch(e){ recFailed++; }
+    finally{ recInflight--; }
+  }, "image/jpeg", 0.9);
+}
+function recTick(){
+  if (!recActive) return;
+  const now = performance.now();
+  if (now >= recNextAt){
+    recNextAt += 1000 / REC_FPS;
+    if (now - recNextAt > 300) recNextAt = now + 1000 / REC_FPS;  // 掉帧后不追帧
+    if (recInflight < 3) recGrab(); else recDropped++;
+  }
+  recTimer = requestAnimationFrame(recTick);
+}
+function startRec(){
+  if (recActive) return;
+  recActive = true;
+  recBatch = nowBatch();
+  recDir = ""; recSeq = 0; recSaved = 0; recFailed = 0; recDropped = 0; recInflight = 0;
+  recStart = performance.now(); recNextAt = recStart;
+  btnCap.disabled = true;
+  document.getElementById("drop").classList.add("recording");
+  recTimer = requestAnimationFrame(recTick);
+  recUiTimer = setInterval(updateRecUI, 200);
+  updateRecUI();
+}
+async function stopRec(){
+  if (!recActive) return;
+  recActive = false;
+  if (recTimer) cancelAnimationFrame(recTimer);
+  if (recUiTimer) clearInterval(recUiTimer);
+  document.getElementById("drop").classList.remove("recording");
+  const t0 = performance.now();
+  while (recInflight > 0 && performance.now() - t0 < 5000){
+    await new Promise(r => setTimeout(r, 60));
+  }
+  recBadge.classList.remove("on");
+  btnCap.disabled = !running;
+  btnRec.textContent = "● 开始录制";
+  btnRec.classList.remove("on");
+  const dir = recDir || ("数据集/webcam/" + recBatch + "_call/images");
+  recState.textContent = `已保存 ${recSaved} 帧 → ${dir}`;
+  setMsg(`录制结束：已保存 ${recSaved} 帧（失败/丢弃 ${recFailed + recDropped}）\n→ ${dir}\n到 http://127.0.0.1:8010/ 刷新，数据集选 “webcam:${recBatch}_call” 即可标注`,
+         "var(--ok)");
+}
+btnRec.onclick = async () => {
+  if (recActive){ await stopRec(); return; }
+  if (!running || mode !== "live"){
+    await startCam(selDev.value || undefined);
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (!running || mode !== "live"){
+    setMsg("无法开始录制：请先允许摄像头权限", "var(--bad)");
+    return;
+  }
+  startRec();
+};
 
 /* ---------- 截图 ---------- */
 btnSnap.onclick = () => {

@@ -255,6 +255,7 @@ class Handler(BaseHTTPRequestHandler):
             batch = unquote(q.get("batch", "")).strip()
             if not batch:
                 batch = time.strftime("%Y%m%d_%H%M%S")
+            seq = unquote(q.get("seq", "")).strip()
             # 每次采集一个独立文件夹：数据集/webcam/<批次>_<tag>/{images,labels}
             safe = lambda s: re.sub(r"[^\w\u4e00-\u9fa5.-]+", "_", s)[:48] or "x"
             tag, batch = safe(tag), safe(batch)
@@ -262,7 +263,11 @@ class Handler(BaseHTTPRequestHandler):
             d = os.path.join(task, "images")
             os.makedirs(d, exist_ok=True)
             os.makedirs(os.path.join(task, "labels"), exist_ok=True)
-            fn = time.strftime("%H%M%S") + "_%03d.jpg" % (int(time.time() * 1000) % 1000)
+            if seq.isdigit():
+                # 连续录制按序号命名，保证帧顺序固定
+                fn = "%05d.jpg" % int(seq)
+            else:
+                fn = time.strftime("%H%M%S") + "_%03d.jpg" % (int(time.time() * 1000) % 1000)
             with open(os.path.join(d, fn), "wb") as f:
                 f.write(body)
             print("[capture] dir=%s file=%s %d bytes" % (os.path.basename(task), fn, len(body)), flush=True)
